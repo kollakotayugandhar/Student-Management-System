@@ -2,7 +2,8 @@ const express = require("express");
 const router = express.Router();
 
 const protect = require("../middleware/authMiddleware");
-const adminOnly = require("../middleware/adminMiddleware");
+const roleMiddleware = require("../middleware/roleMiddleware");
+const { FEE_MANAGER_ROLES } = require("../utils/roles");
 const {
     assignFee,
     createPaymentOrder,
@@ -12,8 +13,8 @@ const {
     verifyPayment
 } = require("../controllers/feeController");
 
-router.get("/", protect, adminOnly, getAllFees);
-router.post("/assign", protect, adminOnly, assignFee);
+router.get("/", protect, roleMiddleware(...FEE_MANAGER_ROLES), getAllFees);
+router.post("/assign", protect, roleMiddleware(...FEE_MANAGER_ROLES), assignFee);
 router.post("/pay", protect, createPaymentOrder);
 router.post("/verify", protect, verifyPayment);
 router.get("/student/:id", protect, getStudentFee);

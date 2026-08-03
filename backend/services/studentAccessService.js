@@ -1,10 +1,11 @@
 const Student = require("../models/Student");
+const { isAdminRole } = require("../utils/roles");
 
 const sameText = (a, b) =>
     Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
 
 const resolveStudentForUser = async (user) => {
-    if (!user || user.role === "admin") {
+    if (!user || isAdminRole(user.role)) {
         return null;
     }
 
@@ -27,7 +28,7 @@ const resolveStudentForUser = async (user) => {
 };
 
 const userCanAccessStudent = async (user, studentId) => {
-    if (user?.role === "admin") {
+    if (isAdminRole(user?.role)) {
         return true;
     }
 
@@ -45,7 +46,7 @@ const userCanAccessStudent = async (user, studentId) => {
 };
 
 const studentRecordFilter = async (req) => {
-    if (req.user?.role === "admin") {
+    if (isAdminRole(req.user?.role)) {
         return {};
     }
 
@@ -59,7 +60,7 @@ const studentRecordFilter = async (req) => {
 };
 
 const ownedStudentIdFilter = async (req) => {
-    if (req.user?.role === "admin") {
+    if (isAdminRole(req.user?.role)) {
         return {};
     }
 

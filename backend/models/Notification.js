@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { NOTIFICATION_RECIPIENT_ROLES } = require("../utils/roles");
 
 const notificationSchema = new mongoose.Schema(
     {
@@ -46,7 +47,7 @@ const notificationSchema = new mongoose.Schema(
         },
         recipientRole: {
             type: String,
-            enum: ["admin", "student", "faculty", "hod", "language_teacher", "principal", "all"],
+            enum: NOTIFICATION_RECIPIENT_ROLES,
             default: "admin"
         },
         recipientUserId: {

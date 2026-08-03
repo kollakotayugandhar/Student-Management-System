@@ -1,11 +1,12 @@
 // HOD (Head of Department) Middleware
 // Checks if user has HOD role
+const { isHodAccessRole } = require("../utils/roles");
 
 const hodMiddleware = (req, res, next) => {
     try {
         const role = req.user?.role;
 
-        if (role !== "hod" && role !== "principal" && role !== "admin") {
+        if (!isHodAccessRole(role)) {
             return res.status(403).json({
                 success: false,
                 message: "HOD or Principal access required"

@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const https = require("https");
 const Fee = require("../models/Fee");
 const Student = require("../models/Student");
+const { isAdminRole } = require("../utils/roles");
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
@@ -12,7 +13,7 @@ const sameText = (a, b) =>
     Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
 
 const userCanAccessStudent = async (req, studentId) => {
-    if (req.user?.role === "admin") {
+    if (isAdminRole(req.user?.role)) {
         return true;
     }
 

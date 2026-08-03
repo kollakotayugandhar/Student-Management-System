@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { USER_ROLES } = require("../utils/roles");
 
 const userSchema = new mongoose.Schema({
 
@@ -23,7 +24,7 @@ const userSchema = new mongoose.Schema({
 
     role: {
         type: String,
-        enum: ["admin", "student", "faculty", "hod", "language_teacher", "lab_assistant", "principal"],
+        enum: USER_ROLES,
         default: "student"
     },
 

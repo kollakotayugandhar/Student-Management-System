@@ -1,4 +1,5 @@
 // Input Validation Utilities
+const { FACULTY_ROLES, USER_ROLES } = require("./roles");
 
 const validators = {
     // Email validation
@@ -52,14 +53,12 @@ const validators = {
 
     // Validate faculty role
     isValidFacultyRole: (role) => {
-        const validRoles = ["faculty", "hod", "language_teacher", "lab_assistant", "principal"];
-        return validRoles.includes(role);
+        return FACULTY_ROLES.includes(role);
     },
 
     // Validate user role
     isValidUserRole: (role) => {
-        const validRoles = ["admin", "student", "faculty", "hod", "language_teacher", "lab_assistant", "principal"];
-        return validRoles.includes(role);
+        return USER_ROLES.includes(role);
     },
 
     // Validate designation
