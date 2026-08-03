@@ -22,6 +22,7 @@ import {
     YAxis
 } from "recharts";
 import api from "../api/axios";
+import { useCollegeBranding } from "../context/BrandingContext";
 
 const emptyAssignForm = {
     studentId: "",
@@ -91,6 +92,7 @@ const loadRazorpayScript = () =>
     });
 
 function FeesManagement() {
+    const { branding, logoSrc } = useCollegeBranding();
     const [user] = useState(getStoredUser);
     const [students, setStudents] = useState([]);
     const [feeRecords, setFeeRecords] = useState([]);
@@ -105,7 +107,7 @@ function FeesManagement() {
     const [saving, setSaving] = useState(false);
     const [paying, setPaying] = useState(false);
 
-    const isAdmin = user?.role === "admin";
+    const isAdmin = ["super_admin", "admin", "accountant"].includes(user?.role);
 
     const adminSummary = useMemo(() => {
         const totalAssigned = feeRecords.reduce((sum, fee) => sum + Number(fee.totalFees || 0), 0);
@@ -216,7 +218,7 @@ function FeesManagement() {
         setAssignMessage("");
 
         try {
-            if (currentUser?.role === "admin") {
+            if (["super_admin", "admin", "accountant"].includes(currentUser?.role)) {
                 await loadAdminData();
             } else {
                 await loadStudentData(currentUser);
@@ -304,7 +306,7 @@ function FeesManagement() {
                 key: orderResponse.data.keyId,
                 amount: orderResponse.data.order.amount,
                 currency: orderResponse.data.order.currency,
-                name: "Student Management System",
+                name: branding.collegeName,
                 description: `Fee payment for ${studentProfile.name}`,
                 order_id: orderResponse.data.order.id,
                 prefill: {
@@ -527,6 +529,8 @@ function FeesManagement() {
 
             {receipt && (
                 <ReceiptModal
+                    branding={branding}
+                    logoSrc={logoSrc}
                     receipt={receipt}
                     onClose={() => setReceipt(null)}
                     onPrint={() => window.print()}
@@ -751,10 +755,19 @@ function HistoryTable({ rows, title }) {
     );
 }
 
-function ReceiptModal({ receipt, onClose, onPrint }) {
+function ReceiptModal({ branding, logoSrc, receipt, onClose, onPrint }) {
     return (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4">
             <div className="w-full max-w-lg rounded-3xl border border-cyan-500/20 bg-slate-950 p-6 text-white shadow-2xl shadow-cyan-500/10">
+                <div className="mb-5 flex items-center gap-3 border-b border-white/10 pb-4">
+                    {logoSrc && (
+                        <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-12 w-12 rounded-2xl object-cover ring-1 ring-cyan-400/30" />
+                    )}
+                    <div>
+                        <p className="text-sm font-semibold text-white">{branding.collegeName}</p>
+                        <p className="text-xs text-slate-400">{branding.academicYear ? `Academic Year ${branding.academicYear}` : "Fee Receipt"}</p>
+                    </div>
+                </div>
                 <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                         <div className="rounded-2xl bg-emerald-500/15 p-3 text-emerald-300">

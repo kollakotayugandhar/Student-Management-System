@@ -19,7 +19,13 @@ import {
     FaLightbulb,
     FaShieldAlt,
     FaBook,
-    FaSearch
+    FaSearch,
+    FaLayerGroup,
+    FaCalendarAlt as FaAcademicCalendar,
+    FaUserPlus as FaAdmission,
+    FaUserGraduate as FaStudentPortalHome,
+    FaChalkboardTeacher as FaFacultyPortalHome,
+    FaChartPie as FaPrincipalHome
 } from "react-icons/fa";
 
 function Home() {
@@ -49,6 +55,42 @@ function Home() {
             icon: <FaMoneyBill size={30} />,
             path: "/feesmanagement",
             description: "Track fees, dues, and payments."
+        },
+        {
+            title: "ERP Modules",
+            icon: <FaLayerGroup size={30} />,
+            path: "/modules",
+            description: "Browse departments, reports, library, and transport modules."
+        },
+        {
+            title: "Academic Management",
+            icon: <FaAcademicCalendar size={30} />,
+            path: "/academic-management",
+            description: "Manage academic years, semesters, regulations, and calendars."
+        },
+        {
+            title: "Admissions",
+            icon: <FaAdmission size={30} />,
+            path: "/admission-management",
+            description: "Track online admissions and approval workflow."
+        },
+        {
+            title: "Student Portal",
+            icon: <FaStudentPortalHome size={30} />,
+            path: "/student-portal",
+            description: "Access student profile, attendance, fees, notices, and timetable."
+        },
+        {
+            title: "Faculty Portal",
+            icon: <FaFacultyPortalHome size={30} />,
+            path: "/faculty-portal",
+            description: "Manage attendance, marks, assignments, notes, exams, leave, and salary."
+        },
+        {
+            title: "Principal Dashboard",
+            icon: <FaPrincipalHome size={30} />,
+            path: "/principal-dashboard",
+            description: "Monitor students, faculty, finance, placements, and departments."
         },
         {
             title: "Placement",

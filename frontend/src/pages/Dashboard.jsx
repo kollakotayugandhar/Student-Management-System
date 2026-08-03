@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import api from "../api/axios";
 import Sidebar from "../components/Sidebar";
 import { useNavigate } from "react-router-dom";
-import { FaUserGraduate } from "react-icons/fa";
-import { FaClipboardCheck } from "react-icons/fa";
-import { FaChartBar } from "react-icons/fa";
+import { FaUserGraduate, FaClipboardCheck, FaChartBar, FaChalkboardTeacher, FaBookOpen, FaBuilding, FaMoneyBillWave } from "react-icons/fa";
+import { useCollegeBranding } from "../context/BrandingContext";
 
 function Dashboard() {
 
@@ -12,11 +11,17 @@ function Dashboard() {
 const [studentsCount, setStudentsCount] = useState(0);
 const [attendanceCount, setAttendanceCount] = useState(0);
 const [resultsCount, setResultsCount] = useState(0);
+const [facultyCount, setFacultyCount] = useState(0);
+const [courseCount, setCourseCount] = useState(0);
+const [departmentCount, setDepartmentCount] = useState(0);
+const [feesCollected, setFeesCollected] = useState(0);
+const [pendingFees, setPendingFees] = useState(0);
 
 const navigate = useNavigate();
 
 const user = JSON.parse(localStorage.getItem("user") || "null");
-const dashboardLabel = user?.role === "admin" ? "Admin Dashboard" : "Student Dashboard";
+const dashboardLabel = ["super_admin", "admin"].includes(user?.role) ? "Admin Dashboard" : "Student Dashboard";
+const { bannerSrc, branding, logoSrc } = useCollegeBranding();
 
 const logout = () => {
 
@@ -29,59 +34,46 @@ const logout = () => {
 
 useEffect(() => {
 
-    fetchStudents();
-    fetchAttendance();
-    fetchResults();
+    const fetchDashboardMetrics = async () => {
+        try {
+            const [studentsRes, attendanceRes, resultsRes, facultyRes, subjectsRes, feesRes] = await Promise.all([
+                api.get("/students"),
+                api.get("/attendance"),
+                api.get("/results"),
+                api.get("/faculty"),
+                api.get("/subjects"),
+                api.get("/fees")
+            ]);
+
+            const studentList = Array.isArray(studentsRes.data) ? studentsRes.data : studentsRes.data?.data || [];
+            const facultyList = Array.isArray(facultyRes.data?.data) ? facultyRes.data.data : Array.isArray(facultyRes.data) ? facultyRes.data : [];
+            const subjectList = Array.isArray(subjectsRes.data?.data) ? subjectsRes.data.data : Array.isArray(subjectsRes.data) ? subjectsRes.data : [];
+            const feeList = Array.isArray(feesRes.data) ? feesRes.data : feesRes.data?.data || [];
+
+            setStudentsCount(studentList.length);
+            setAttendanceCount(Array.isArray(attendanceRes.data) ? attendanceRes.data.length : attendanceRes.data?.data?.length || 0);
+            setResultsCount(Array.isArray(resultsRes.data) ? resultsRes.data.length : resultsRes.data?.data?.length || 0);
+            setFacultyCount(facultyList.length);
+            setCourseCount(subjectList.length);
+
+            const departments = new Set(
+                [
+                    ...facultyList.map((faculty) => faculty.department).filter(Boolean),
+                    ...subjectList.map((subject) => subject.department).filter(Boolean)
+                ]
+            );
+
+            setDepartmentCount(departments.size);
+            setFeesCollected(feeList.reduce((sum, fee) => sum + Number(fee.paidFees || fee.paidAmount || 0), 0));
+            setPendingFees(feeList.reduce((sum, fee) => sum + Number(fee.pendingFees || fee.pendingAmount || 0), 0));
+        } catch (error) {
+            console.log(error);
+        }
+    };
+
+    fetchDashboardMetrics();
 
 }, []);
-
-const fetchStudents = async () => {
-
-    try {
-
-        const res = await api.get("/students");
-
-        setStudentsCount(res.data.length);
-
-    } catch (error) {
-
-        console.log(error);
-
-    }
-
-};
-
-const fetchAttendance = async () => {
-
-    try {
-
-        const res = await api.get("/attendance");
-
-        setAttendanceCount(res.data.length);
-
-    } catch (error) {
-
-        console.log(error);
-
-    }
-
-};
-
-const fetchResults = async () => {
-
-    try {
-
-        const res = await api.get("/results");
-
-        setResultsCount(res.data.length);
-
-    } catch (error) {
-
-        console.log(error);
-
-    }
-
-};
 
 return (
 
@@ -91,12 +83,25 @@ return (
 
         <div className="flex-1 p-6 lg:p-10 text-white">
 
-            <div className="mb-10 rounded-[2rem] border border-cyan-500/10 bg-slate-900/80 p-8 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl">
+            <div
+                className="mb-10 overflow-hidden rounded-[2rem] border border-cyan-500/10 bg-slate-900/80 bg-cover bg-center p-8 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl"
+                style={{
+                    backgroundImage: bannerSrc
+                        ? `linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(8, 47, 73, 0.8)), url("${bannerSrc}")`
+                        : undefined
+                }}
+            >
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-                    <div>
+                    <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                        {logoSrc && (
+                            <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-20 w-20 rounded-3xl object-cover ring-1 ring-cyan-300/40" />
+                        )}
+                        <div>
                         <p className="text-sm uppercase tracking-[0.35em] text-cyan-400/70">{dashboardLabel}</p>
                         <h1 className="mt-4 text-4xl font-bold text-white">Welcome back, {user?.name || "Admin"}</h1>
-                        <p className="mt-3 max-w-2xl text-slate-400">Monitor students, attendance, and results from a beautiful, unified dashboard with fast access to the most important actions.</p>
+                        <p className="mt-3 max-w-2xl text-slate-300">{branding.collegeName} | {branding.academicYear || "College ERP"}</p>
+                        <p className="mt-2 max-w-2xl text-slate-400">{branding.motto}</p>
+                        </div>
                     </div>
                     <button
                         onClick={logout}
@@ -138,6 +143,64 @@ return (
                         </div>
                         <div className="rounded-3xl bg-pink-500/10 p-4 text-pink-300">
                             <FaChartBar className="text-2xl" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3 mb-8">
+                <div className="rounded-[2rem] border border-slate-700/80 bg-slate-900/80 p-6 shadow-xl shadow-slate-950/30">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Total Faculty</p>
+                            <p className="mt-4 text-4xl font-bold text-white">{facultyCount}</p>
+                        </div>
+                        <div className="rounded-3xl bg-cyan-500/10 p-4 text-cyan-300">
+                            <FaChalkboardTeacher className="text-2xl" />
+                        </div>
+                    </div>
+                </div>
+                <div className="rounded-[2rem] border border-slate-700/80 bg-slate-900/80 p-6 shadow-xl shadow-slate-950/30">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Total Courses</p>
+                            <p className="mt-4 text-4xl font-bold text-white">{courseCount}</p>
+                        </div>
+                        <div className="rounded-3xl bg-emerald-500/10 p-4 text-emerald-300">
+                            <FaBookOpen className="text-2xl" />
+                        </div>
+                    </div>
+                </div>
+                <div className="rounded-[2rem] border border-slate-700/80 bg-slate-900/80 p-6 shadow-xl shadow-slate-950/30">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Total Departments</p>
+                            <p className="mt-4 text-4xl font-bold text-white">{departmentCount}</p>
+                        </div>
+                        <div className="rounded-3xl bg-fuchsia-500/10 p-4 text-fuchsia-300">
+                            <FaBuilding className="text-2xl" />
+                        </div>
+                    </div>
+                </div>
+                <div className="rounded-[2rem] border border-slate-700/80 bg-slate-900/80 p-6 shadow-xl shadow-slate-950/30">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Fees Collected</p>
+                            <p className="mt-4 text-3xl font-bold text-emerald-300">₹{feesCollected.toLocaleString("en-IN")}</p>
+                        </div>
+                        <div className="rounded-3xl bg-emerald-500/10 p-4 text-emerald-300">
+                            <FaMoneyBillWave className="text-2xl" />
+                        </div>
+                    </div>
+                </div>
+                <div className="rounded-[2rem] border border-slate-700/80 bg-slate-900/80 p-6 shadow-xl shadow-slate-950/30">
+                    <div className="flex items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Pending Fees</p>
+                            <p className="mt-4 text-3xl font-bold text-amber-300">₹{pendingFees.toLocaleString("en-IN")}</p>
+                        </div>
+                        <div className="rounded-3xl bg-amber-500/10 p-4 text-amber-300">
+                            <FaMoneyBillWave className="text-2xl" />
                         </div>
                     </div>
                 </div>

@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+import api from "../api/axios";
+
+function StudentPortal() {
+    const [studentId, setStudentId] = useState("");
+    const [portalData, setPortalData] = useState(null);
+    const [loading, setLoading] = useState(false);
+
+    const loadPortal = async () => {
+        if (!studentId) return;
+        setLoading(true);
+        try {
+            const res = await api.get(`/student-portal/${studentId}`);
+            setPortalData(res.data?.data || null);
+        } catch (error) {
+            console.error(error);
+            setPortalData(null);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        const stored = localStorage.getItem("studentPortalId");
+        if (stored) {
+            setStudentId(stored);
+        }
+    }, []);
+
+    const handleSubmit = async () => {
+        localStorage.setItem("studentPortalId", studentId);
+        await loadPortal();
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-950 px-6 py-10 text-white">
+            <div className="mx-auto max-w-7xl space-y-8">
+                <header className="rounded-3xl border border-cyan-500/20 bg-slate-900/80 p-8 shadow-2xl shadow-cyan-500/10">
+                    <p className="text-sm uppercase tracking-[0.35em] text-cyan-300/80">Student Portal</p>
+                    <h1 className="mt-3 text-4xl font-bold">View your profile, attendance, results, fees, notices, assignments, and timetable</h1>
+                    <p className="mt-4 max-w-3xl text-slate-300">This self-service view brings the most useful student workflows into a single dashboard.</p>
+                </header>
+
+                <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
+                    <div className="flex flex-col gap-4 md:flex-row">
+                        <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Enter student ID or object ID" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
+                        <button onClick={handleSubmit} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load portal</button>
+                    </div>
+
+                    {loading && <p className="mt-6 text-slate-400">Loading portal data...</p>}
+
+                    {portalData && (
+                        <div className="mt-8 space-y-6">
+                            <div className="grid gap-6 lg:grid-cols-2">
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Student overview</h2>
+                                    <div className="mt-4 space-y-2 text-slate-300">
+                                        <p><span className="text-slate-500">Name:</span> {portalData.student?.name}</p>
+                                        <p><span className="text-slate-500">Course:</span> {portalData.student?.course}</p>
+                                        <p><span className="text-slate-500">Roll:</span> {portalData.student?.rollNumber}</p>
+                                        <p><span className="text-slate-500">Attendance:</span> {portalData.summary?.attendancePercentage}%</p>
+                                        <p><span className="text-slate-500">Pending fees:</span> {portalData.summary?.pendingFees}</p>
+                                    </div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Latest notices</h2>
+                                    <div className="mt-4 space-y-3">
+                                        {(portalData.announcements || []).slice(0, 4).map((item) => (
+                                            <div key={item._id} className="rounded-2xl border border-white/10 bg-slate-900/80 p-3">
+                                                <strong>{item.title}</strong>
+                                                <p className="mt-1 text-sm text-slate-400">{item.message}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-6 xl:grid-cols-3">
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Attendance</h2>
+                                    <div className="mt-4 space-y-3">
+                                        {(portalData.attendance || []).slice(0, 5).map((item) => (
+                                            <div key={item._id} className="rounded-2xl border border-cyan-500/20 bg-slate-900/80 p-3">
+                                                <p>{item.subject || "Class"} — {item.status}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Results</h2>
+                                    <div className="mt-4 space-y-3">
+                                        {(portalData.results || []).slice(0, 5).map((item) => (
+                                            <div key={item._id} className="rounded-2xl border border-emerald-500/20 bg-slate-900/80 p-3">
+                                                <p>{item.subject || "Subject"}: {item.marks}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Assignments</h2>
+                                    <div className="mt-4 space-y-3">
+                                        {(portalData.assignments || []).slice(0, 5).map((item) => (
+                                            <div key={item._id} className="rounded-2xl border border-amber-500/20 bg-slate-900/80 p-3">
+                                                <p>{item.title}</p>
+                                                <p className="mt-1 text-sm text-slate-400">Due: {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : "N/A"}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </section>
+            </div>
+        </div>
+    );
+}
+
+export default StudentPortal;

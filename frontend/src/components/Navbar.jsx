@@ -1,15 +1,17 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useCollegeBranding } from "../context/BrandingContext";
 
 export default function Navbar() {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [user, setUser] = useState(null);
+    const { branding, logoSrc } = useCollegeBranding();
     const navigate = useNavigate();
     const location = useLocation();
     const dropdownRef = useRef();
 
-    const isAdmin = user?.role === "admin";
+    const isAdmin = ["super_admin", "admin"].includes(user?.role);
     const isActive = (path) => location.pathname === path;
 
     useEffect(() => {
@@ -40,6 +42,9 @@ export default function Navbar() {
     const initials = user?.name
         ? user.name.split(" ").map((n) => n[0]).slice(0, 2).join("")
         : "U";
+    const brandInitials = branding.collegeName
+        ? branding.collegeName.split(" ").map((word) => word[0]).slice(0, 3).join("")
+        : "ERP";
 
     return (
         <nav className="relative sticky top-0 z-50 border-b border-white/10 bg-slate-950/85 backdrop-blur-xl shadow-2xl shadow-slate-950/50 overflow-hidden">
@@ -52,11 +57,15 @@ export default function Navbar() {
                 >
                     <div className="relative flex h-12 w-12 items-center justify-center rounded-3xl bg-gradient-to-br from-cyan-400 to-sky-500 text-lg font-bold text-slate-950 shadow-inner shadow-cyan-500/20 animate-float">
                         <span className="absolute -top-2 -right-2 h-2.5 w-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.7)] animate-blink" />
-                        SMS
+                        {logoSrc ? (
+                            <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-full w-full rounded-3xl object-cover" />
+                        ) : (
+                            brandInitials
+                        )}
                     </div>
                     <div>
-                        <p className="text-base font-semibold tracking-wide">Student Management</p>
-                        <p className="text-xs text-cyan-200/80">ERP Dashboard</p>
+                        <p className="text-base font-semibold tracking-wide">{branding.collegeName}</p>
+                        <p className="text-xs text-cyan-200/80">{branding.academicYear ? `${branding.academicYear} ERP` : "College ERP"}</p>
                     </div>
                 </Link>
 

@@ -20,6 +20,8 @@ const [user, setUser] = useState(null);
 
 const [searchName, setSearchName] = useState("");
 const [searchRoll, setSearchRoll] = useState("");
+const [searchEmail, setSearchEmail] = useState("");
+const [searchPhone, setSearchPhone] = useState("");
 const [courseFilter, setCourseFilter] = useState("");
 
 const [isModalOpen, setIsModalOpen] = useState(false);
@@ -70,7 +72,7 @@ useEffect(() => {
     if (searchName) {
 
         result = result.filter((student) =>
-            student.name
+            String(student.name || "")
                 .toLowerCase()
                 .includes(searchName.toLowerCase())
         );
@@ -80,9 +82,29 @@ useEffect(() => {
     if (searchRoll) {
 
         result = result.filter((student) =>
-            student.rollNumber
+            String(student.rollNumber || "")
                 .toLowerCase()
                 .includes(searchRoll.toLowerCase())
+        );
+
+    }
+
+    if (searchEmail) {
+
+        result = result.filter((student) =>
+            String(student.email || "")
+                .toLowerCase()
+                .includes(searchEmail.toLowerCase())
+        );
+
+    }
+
+    if (searchPhone) {
+
+        result = result.filter((student) =>
+            String(student.phone || "")
+                .toLowerCase()
+                .includes(searchPhone.toLowerCase())
         );
 
     }
@@ -97,7 +119,7 @@ useEffect(() => {
 
     setFilteredStudents(result);
 
-}, [searchName, searchRoll, courseFilter, students]);
+}, [searchName, searchRoll, searchEmail, searchPhone, courseFilter, students]);
 
 const deleteStudent = async (id) => {
 
@@ -158,6 +180,10 @@ const handleUpdate = async () => {
 
 };
 
+const topStudentsByCgpa = [...students]
+    .sort((a, b) => Number(b.cgpa || 0) - Number(a.cgpa || 0))
+    .slice(0, 10);
+
 const csvData = filteredStudents.map((student) => ({
     Name: student.name,
     Email: student.email || "",
@@ -190,7 +216,33 @@ return (
             </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3 mb-8">
+        <section className="mb-8 rounded-[2rem] border border-cyan-500/10 bg-slate-900/80 p-6 shadow-2xl shadow-cyan-500/10">
+            <div className="flex items-center justify-between gap-4">
+                <div>
+                    <p className="text-sm uppercase tracking-[0.35em] text-cyan-300/70">Top 10 by CGPA</p>
+                    <h2 className="mt-2 text-2xl font-semibold text-white">Highest performing students</h2>
+                </div>
+                <span className="rounded-full bg-cyan-500/10 px-4 py-2 text-sm text-cyan-200">Live ranking</span>
+            </div>
+
+            <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                {topStudentsByCgpa.map((student, index) => (
+                    <div key={student._id || `${student.rollNumber}-${index}`} className="rounded-3xl border border-white/10 bg-slate-950/70 p-4">
+                        <div className="flex items-center justify-between">
+                            <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-cyan-200">
+                                #{index + 1}
+                            </span>
+                            <span className="text-sm font-semibold text-cyan-300">{Number(student.cgpa || 0).toFixed(2)}</span>
+                        </div>
+                        <p className="mt-4 font-semibold text-white">{student.name || "Unnamed Student"}</p>
+                        <p className="mt-1 text-sm text-slate-400">{student.rollNumber || "—"}</p>
+                        <p className="mt-1 text-sm text-slate-500">{student.course || "N/A"}</p>
+                    </div>
+                ))}
+            </div>
+        </section>
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5 mb-8">
 
             <input
                 type="text"
@@ -208,6 +260,26 @@ return (
                 value={searchRoll}
                 onChange={(e) =>
                     setSearchRoll(e.target.value)
+                }
+                className="p-3 rounded-xl bg-slate-900 border border-cyan-400"
+            />
+
+            <input
+                type="text"
+                placeholder="Search by Email"
+                value={searchEmail}
+                onChange={(e) =>
+                    setSearchEmail(e.target.value)
+                }
+                className="p-3 rounded-xl bg-slate-900 border border-cyan-400"
+            />
+
+            <input
+                type="text"
+                placeholder="Search by Phone"
+                value={searchPhone}
+                onChange={(e) =>
+                    setSearchPhone(e.target.value)
                 }
                 className="p-3 rounded-xl bg-slate-900 border border-cyan-400"
             />

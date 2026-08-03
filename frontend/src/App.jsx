@@ -1,6 +1,8 @@
 
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 
+import { BrandingProvider } from "./context/BrandingContext";
+import BrandFooter from "./components/BrandFooter";
 import Navbar from "./components/Navbar";
 import Landing from "./pages/Landing";
 import Home from "./pages/Home";
@@ -49,6 +51,19 @@ import TimetableManagement from "./pages/TimetableManagement";
 
 // Performance Routes
 import PerformanceManagement from "./pages/PerformanceManagement";
+import ERPModules from "./pages/ERPModules";
+import ParentPortal from "./pages/ParentPortal";
+import AcademicManagement from "./pages/AcademicManagement";
+import AdmissionManagement from "./pages/AdmissionManagement";
+import StudentPortal from "./pages/StudentPortal";
+import FacultyPortal from "./pages/FacultyPortal";
+import PrincipalDashboard from "./pages/PrincipalDashboard";
+import EnterpriseModules from "./pages/EnterpriseModules";
+import EnterprisePages from "./pages/EnterprisePages";
+
+const adminRoles = ["super_admin", "admin"];
+const facultyAccessRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal", "admin", "super_admin"];
+const hodAccessRoles = ["hod", "principal", "admin", "super_admin"];
 
 const ProtectedRoute = ({ children }) => {
     const location = useLocation();
@@ -62,6 +77,7 @@ const ProtectedRoute = ({ children }) => {
         <div key={location.pathname}>
             <Navbar />
             {children}
+            <BrandFooter />
         </div>
     );
 };
@@ -76,7 +92,7 @@ const AdminRoute = ({ children }) => {
         return <Navigate to="/login" replace />;
     }
 
-    if (!user || user.role !== "admin") {
+    if (!user || !adminRoles.includes(user.role)) {
         return <Navigate to="/dashboard" replace />;
     }
 
@@ -84,6 +100,7 @@ const AdminRoute = ({ children }) => {
         <div key={location.pathname}>
             <Navbar />
             {children}
+            <BrandFooter />
         </div>
     );
 };
@@ -94,13 +111,11 @@ const FacultyRoute = ({ children }) => {
     const rawUser = localStorage.getItem("user");
     const user = rawUser ? JSON.parse(rawUser) : null;
 
-    const facultyRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal", "admin"];
-
     if (!token) {
         return <Navigate to="/login" replace />;
     }
 
-    if (!user || !facultyRoles.includes(user.role)) {
+    if (!user || !facultyAccessRoles.includes(user.role)) {
         return <Navigate to="/dashboard" replace />;
     }
 
@@ -108,6 +123,7 @@ const FacultyRoute = ({ children }) => {
         <div key={location.pathname}>
             <Navbar />
             {children}
+            <BrandFooter />
         </div>
     );
 };
@@ -122,7 +138,7 @@ const HODRoute = ({ children }) => {
         return <Navigate to="/login" replace />;
     }
 
-    if (!user || (user.role !== "hod" && user.role !== "principal" && user.role !== "admin")) {
+    if (!user || !hodAccessRoles.includes(user.role)) {
         return <Navigate to="/dashboard" replace />;
     }
 
@@ -130,67 +146,85 @@ const HODRoute = ({ children }) => {
         <div key={location.pathname}>
             <Navbar />
             {children}
+            <BrandFooter />
         </div>
     );
 };
 
 function App() {
     return (
-        <BrowserRouter>
-            <Routes>
-                <Route path="/" element={<Landing />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<Register />} />
+        <BrandingProvider>
+            <BrowserRouter>
+                <Routes>
+                    <Route path="/" element={<Landing />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/register" element={<Register />} />
 
-                <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-                <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-                <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
-                <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-                <Route path="/events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
-                <Route path="/ai-assistant" element={<ProtectedRoute><AIAssistant /></ProtectedRoute>} />
-                <Route path="/timetable" element={<ProtectedRoute><Timetable /></ProtectedRoute>} />
-                <Route path="/activity-logs" element={<ProtectedRoute><ActivityLogs /></ProtectedRoute>} />
-                <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-                <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+                    <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+                    <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                    <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
+                    <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+                    <Route path="/events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
+                    <Route path="/ai-assistant" element={<ProtectedRoute><AIAssistant /></ProtectedRoute>} />
+                    <Route path="/timetable" element={<ProtectedRoute><Timetable /></ProtectedRoute>} />
+                    <Route path="/activity-logs" element={<ProtectedRoute><ActivityLogs /></ProtectedRoute>} />
+                    <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+                    <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
 
-                <Route path="/fees" element={<ProtectedRoute><FeesManagement /></ProtectedRoute>} />
-                <Route path="/feesmanagement" element={<ProtectedRoute><FeesManagement /></ProtectedRoute>} />
-                <Route path="/placement" element={<ProtectedRoute><Placement /></ProtectedRoute>} />
-                <Route path="/id-card" element={<ProtectedRoute><IDCard /></ProtectedRoute>} />
-                <Route path="/attendance" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
-                <Route path="/results" element={<ProtectedRoute><Results /></ProtectedRoute>} />
-                <Route path="/admin-panel" element={<AdminRoute><AdminPanel /></AdminRoute>} />
-                <Route path="/students" element={<ProtectedRoute><StudentList /></ProtectedRoute>} />
-                <Route path="/add-student" element={<AdminRoute><AddStudent /></AdminRoute>} />
+                    <Route path="/fees" element={<ProtectedRoute><FeesManagement /></ProtectedRoute>} />
+                    <Route path="/feesmanagement" element={<ProtectedRoute><FeesManagement /></ProtectedRoute>} />
+                    <Route path="/placement" element={<ProtectedRoute><Placement /></ProtectedRoute>} />
+                    <Route path="/id-card" element={<ProtectedRoute><IDCard /></ProtectedRoute>} />
+                    <Route path="/attendance" element={<ProtectedRoute><Attendance /></ProtectedRoute>} />
+                    <Route path="/results" element={<ProtectedRoute><Results /></ProtectedRoute>} />
+                    <Route path="/admin-panel" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+                    <Route path="/modules" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/reports" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/parent-portal" element={<ProtectedRoute><ParentPortal /></ProtectedRoute>} />
+                    <Route path="/student-portal" element={<ProtectedRoute><StudentPortal /></ProtectedRoute>} />
+                    <Route path="/faculty-portal" element={<ProtectedRoute><FacultyPortal /></ProtectedRoute>} />
+                    <Route path="/principal-dashboard" element={<ProtectedRoute><PrincipalDashboard /></ProtectedRoute>} />
+                    <Route path="/academic-management" element={<ProtectedRoute><AcademicManagement /></ProtectedRoute>} />
+                    <Route path="/admission-management" element={<ProtectedRoute><AdmissionManagement /></ProtectedRoute>} />
+                    <Route path="/enterprise-modules" element={<ProtectedRoute><EnterpriseModules /></ProtectedRoute>} />
+                    <Route path="/departments" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/library" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/transport" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/enterprise/:section" element={<ProtectedRoute><EnterprisePages /></ProtectedRoute>} />
+                    <Route path="/alumni" element={<ProtectedRoute><EnterprisePages section="alumni" /></ProtectedRoute>} />
+                    <Route path="/hr" element={<ProtectedRoute><EnterprisePages section="hr" /></ProtectedRoute>} />
+                    <Route path="/students" element={<ProtectedRoute><StudentList /></ProtectedRoute>} />
+                    <Route path="/add-student" element={<AdminRoute><AddStudent /></AdminRoute>} />
 
-                {/* ==================== FACULTY ROUTES (Phase 2+) ==================== */}
-                {/* Faculty Management */}
-                <Route path="/faculty/management" element={<AdminRoute><FacultyManagement /></AdminRoute>} />
-                <Route path="/faculty/add" element={<AdminRoute><AddFaculty /></AdminRoute>} />
-                <Route path="/faculty/:id/edit" element={<AdminRoute><EditFaculty /></AdminRoute>} />
-                <Route path="/faculty/:id/view" element={<FacultyRoute><ViewFaculty /></FacultyRoute>} />
+                    {/* ==================== FACULTY ROUTES (Phase 2+) ==================== */}
+                    {/* Faculty Management */}
+                    <Route path="/faculty/management" element={<AdminRoute><FacultyManagement /></AdminRoute>} />
+                    <Route path="/faculty/add" element={<AdminRoute><AddFaculty /></AdminRoute>} />
+                    <Route path="/faculty/:id/edit" element={<AdminRoute><EditFaculty /></AdminRoute>} />
+                    <Route path="/faculty/:id/view" element={<FacultyRoute><ViewFaculty /></FacultyRoute>} />
 
-                {/* Subject Allocation */}
-                <Route path="/subjects/management" element={<AdminRoute><SubjectManagement /></AdminRoute>} />
-                <Route path="/subjects/add" element={<AdminRoute><AddSubject /></AdminRoute>} />
+                    {/* Subject Allocation */}
+                    <Route path="/subjects/management" element={<AdminRoute><SubjectManagement /></AdminRoute>} />
+                    <Route path="/subjects/add" element={<AdminRoute><AddSubject /></AdminRoute>} />
 
-                {/* HOD Dashboard */}
-                <Route path="/hod/dashboard" element={<HODRoute><HODDashboard /></HODRoute>} />
+                    {/* HOD Dashboard */}
+                    <Route path="/hod/dashboard" element={<HODRoute><HODDashboard /></HODRoute>} />
 
-                {/* Faculty Leave */}
-                <Route path="/leave-management" element={<FacultyRoute><LeaveManagement /></FacultyRoute>} />
-                <Route path="/apply-leave" element={<FacultyRoute><ApplyLeave /></FacultyRoute>} />
+                    {/* Faculty Leave */}
+                    <Route path="/leave-management" element={<FacultyRoute><LeaveManagement /></FacultyRoute>} />
+                    <Route path="/apply-leave" element={<FacultyRoute><ApplyLeave /></FacultyRoute>} />
 
-                {/* Faculty Salary */}
-                <Route path="/salary-management" element={<FacultyRoute><SalaryManagement /></FacultyRoute>} />
+                    {/* Faculty Salary */}
+                    <Route path="/salary-management" element={<FacultyRoute><SalaryManagement /></FacultyRoute>} />
 
-                {/* Faculty Timetable */}
-                <Route path="/timetable-management" element={<FacultyRoute><TimetableManagement /></FacultyRoute>} />
+                    {/* Faculty Timetable */}
+                    <Route path="/timetable-management" element={<FacultyRoute><TimetableManagement /></FacultyRoute>} />
 
-                {/* Faculty Performance */}
-                <Route path="/performance-management" element={<FacultyRoute><PerformanceManagement /></FacultyRoute>} />
-            </Routes>
-        </BrowserRouter>
+                    {/* Faculty Performance */}
+                    <Route path="/performance-management" element={<FacultyRoute><PerformanceManagement /></FacultyRoute>} />
+                </Routes>
+            </BrowserRouter>
+        </BrandingProvider>
     );
 }
 

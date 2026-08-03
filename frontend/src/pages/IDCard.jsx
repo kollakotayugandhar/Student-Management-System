@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useCollegeBranding } from "../context/BrandingContext";
 
 const students = [
     {
@@ -34,6 +35,7 @@ const students = [
 ];
 
 function IDCard() {
+    const { branding, logoSrc } = useCollegeBranding();
     const [selectedId, setSelectedId] = useState(students[0].id);
     const [search, setSearch] = useState("");
 
@@ -106,9 +108,14 @@ function IDCard() {
                 <section className="print:id-card rounded-3xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl shadow-slate-950/30">
                     <div className="rounded-[2rem] border border-white/10 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-6 shadow-2xl shadow-slate-950/40 print:bg-white print:text-slate-950">
                         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-6 text-white print:text-slate-950">
-                            <div>
+                            <div className="flex items-center gap-4">
+                                {logoSrc && (
+                                    <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-14 w-14 rounded-2xl object-cover ring-1 ring-cyan-400/30" />
+                                )}
+                                <div>
                                 <p className="text-xs uppercase tracking-[0.4em] text-cyan-300/80">Campus ID</p>
-                                <h2 className="mt-3 text-2xl font-bold">EduTrack College</h2>
+                                <h2 className="mt-3 text-2xl font-bold">{branding.collegeName}</h2>
+                                </div>
                             </div>
                             <div className="inline-flex flex-col items-end gap-1 rounded-3xl bg-white/5 px-4 py-2 text-right text-sm text-slate-300 print:bg-transparent print:text-slate-950">
                                 <span>Valid Until</span>
@@ -169,7 +176,7 @@ function IDCard() {
                                     </div>
                                     <div className="rounded-3xl bg-slate-950/90 p-4">
                                         <p className="text-xs uppercase tracking-[0.25em] text-slate-500">Campus</p>
-                                        <p className="mt-2 text-white">EduTrack Campus</p>
+                                        <p className="mt-2 text-white">{branding.address || branding.collegeName}</p>
                                     </div>
                                 </div>
                             </div>

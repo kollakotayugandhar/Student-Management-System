@@ -1,31 +1,39 @@
 import { useNavigate } from "react-router-dom";
 import { FaRocket, FaClipboardCheck, FaUsers, FaChartLine } from "react-icons/fa";
+import BrandFooter from "../components/BrandFooter";
+import { useCollegeBranding } from "../context/BrandingContext";
+import heroImage from "../assets/hero.png";
 
 function Landing() {
     const navigate = useNavigate();
+    const { bannerSrc, branding, logoSrc } = useCollegeBranding();
+    const heroBackground = bannerSrc || heroImage;
 
     return (
-        <div className="min-h-screen overflow-hidden bg-slate-950 text-white">
-            <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950"></div>
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(6,182,212,0.22),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(125,211,252,0.16),_transparent_24%)]" />
-            <div className="absolute left-[-8rem] top-10 h-80 w-80 rounded-full bg-cyan-500/20 blur-3xl animate-blob animation-delay-2000" />
-            <div className="absolute right-[-10rem] top-1/4 h-96 w-96 rounded-full bg-pink-500/20 blur-3xl animate-blob animation-delay-4000" />
-
+        <div
+            className="min-h-screen overflow-hidden bg-slate-950 bg-cover bg-center text-white"
+            style={{
+                backgroundImage: `linear-gradient(135deg, rgba(2, 6, 23, 0.94), rgba(8, 47, 73, 0.78)), url("${heroBackground}")`
+            }}
+        >
             <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col justify-center px-6 py-20 sm:px-8 lg:px-12">
                 <div className="grid gap-8 lg:grid-cols-1 lg:items-center">
                     <div className="space-y-8">
                         <div className="inline-flex items-center gap-3 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-4 py-2 text-sm text-cyan-100 backdrop-blur-sm shadow-sm shadow-cyan-500/10">
-                            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-cyan-300 animate-pulse" />
+                            {logoSrc ? (
+                                <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-7 w-7 rounded-full object-cover" />
+                            ) : (
+                                <span className="inline-flex h-2.5 w-2.5 rounded-full bg-cyan-300 animate-pulse" />
+                            )}
                             Built for school admins and educators
                         </div>
 
                         <div className="space-y-6">
                             <h1 className="text-5xl font-semibold leading-tight tracking-tight text-white sm:text-6xl">
-                                Smart student management with fast analytics and easy attendance.
+                                {branding.collegeName}
                             </h1>
                             <p className="max-w-xl text-lg text-slate-300 sm:text-xl">
-                                Track student records, attendance, placements, and events from one polished interface.
-                                Designed for faster workflows and modern campus operations.
+                                {branding.motto || "Track student records, attendance, placements, events, and campus operations from one polished ERP portal."}
                             </p>
                         </div>
 
@@ -79,38 +87,22 @@ function Landing() {
                             <div className="mt-6 grid gap-4 sm:grid-cols-3">
                                 <div className="rounded-3xl bg-slate-950/80 p-5">
                                     <p className="text-sm uppercase tracking-[0.25em] text-slate-500">Email</p>
-                                    <p className="mt-3 text-lg font-semibold text-white">support@edutrackpro.com</p>
+                                    <p className="mt-3 text-lg font-semibold text-white">{branding.email || "support@collegeerp.local"}</p>
                                 </div>
                                 <div className="rounded-3xl bg-slate-950/80 p-5">
                                     <p className="text-sm uppercase tracking-[0.25em] text-slate-500">Phone</p>
-                                    <p className="mt-3 text-lg font-semibold text-white">+91 98765 43210</p>
+                                    <p className="mt-3 text-lg font-semibold text-white">{branding.phoneNumber || "+91 98765 43210"}</p>
                                 </div>
                                 <div className="rounded-3xl bg-slate-950/80 p-5">
                                     <p className="text-sm uppercase tracking-[0.25em] text-slate-500">Address</p>
-                                    <p className="mt-3 text-lg font-semibold text-white">123 Campus Drive, City, India</p>
+                                    <p className="mt-3 text-lg font-semibold text-white">{branding.address || "Campus administration office"}</p>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-
-            <style>{`
-                @keyframes blob {
-                    0%, 100% { transform: translate(0px, 0px) scale(1); }
-                    33% { transform: translate(24px, -20px) scale(1.05); }
-                    66% { transform: translate(-20px, 24px) scale(0.95); }
-                }
-                .animate-blob {
-                    animation: blob 8s ease-in-out infinite;
-                }
-                .animation-delay-2000 {
-                    animation-delay: 2s;
-                }
-                .animation-delay-4000 {
-                    animation-delay: 4s;
-                }
-            `}</style>
+            <BrandFooter />
         </div>
     );
 }

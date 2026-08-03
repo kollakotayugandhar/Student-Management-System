@@ -6,11 +6,21 @@ import {
     FaClipboardList,
     FaChartBar,
     FaMoneyBillWave,
-    FaSignOutAlt
+    FaBook,
+    FaBuilding,
+    FaBus,
+    FaSignOutAlt,
+    FaCalendarAlt,
+    FaUserPlus,
+    FaUserGraduate as FaStudentPortalIcon,
+    FaChalkboardTeacher as FaFacultyPortalIcon,
+    FaChartPie as FaPrincipalIcon
 } from "react-icons/fa";
+import { useCollegeBranding } from "../context/BrandingContext";
 
 function Sidebar() {
     const [user, setUser] = useState(null);
+    const { branding, logoSrc } = useCollegeBranding();
 
     const navigate = useNavigate();
     const location = useLocation();
@@ -37,8 +47,15 @@ function Sidebar() {
         <div className="w-64 bg-slate-900 text-white p-6 min-h-screen border-r border-white/10 shadow-xl shadow-slate-950/30">
 
             <div className="mb-10 rounded-[1.75rem] border border-cyan-500/15 bg-slate-950/80 p-5 shadow-lg shadow-cyan-500/10">
-                <h1 className="text-2xl font-bold text-cyan-300">{user?.role === "admin" ? "Admin Panel" : "Student Panel"}</h1>
-                <p className="mt-2 text-sm text-slate-400">Fast access to all school management tools.</p>
+                <div className="flex items-center gap-3">
+                    {logoSrc && (
+                        <img src={logoSrc} alt={`${branding.collegeName} logo`} className="h-11 w-11 rounded-2xl object-cover ring-1 ring-cyan-400/30" />
+                    )}
+                    <div>
+                        <h1 className="text-xl font-bold text-cyan-300">{["super_admin", "admin"].includes(user?.role) ? "Admin Panel" : "Student Panel"}</h1>
+                        <p className="mt-1 text-sm text-slate-400">{branding.collegeName}</p>
+                    </div>
+                </div>
             </div>
 
             <div className="flex flex-col gap-3">
@@ -96,6 +113,116 @@ function Sidebar() {
                     }`}
                 >
                     <FaMoneyBillWave /> Fees
+                </Link>
+
+                <Link
+                    to="/reports"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/reports")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaChartBar /> Reports
+                </Link>
+
+                <Link
+                    to="/student-portal"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/student-portal")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaStudentPortalIcon /> Student Portal
+                </Link>
+
+                <Link
+                    to="/faculty-portal"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/faculty-portal")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaFacultyPortalIcon /> Faculty Portal
+                </Link>
+
+                <Link
+                    to="/principal-dashboard"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/principal-dashboard")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaPrincipalIcon /> Principal Dashboard
+                </Link>
+
+                <Link
+                    to="/academic-management"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/academic-management")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaCalendarAlt /> Academic
+                </Link>
+
+                <Link
+                    to="/admission-management"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/admission-management")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaUserPlus /> Admissions
+                </Link>
+
+                <Link
+                    to="/departments"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/departments")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaBuilding /> Departments
+                </Link>
+
+                <Link
+                    to="/library"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/library")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaBook /> Library
+                </Link>
+
+                <Link
+                    to="/transport"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/transport")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaBus /> Transport
+                </Link>
+
+                <Link
+                    to="/enterprise-modules"
+                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                        isActive("/enterprise-modules")
+                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                    }`}
+                >
+                    <FaBuilding /> Enterprise
                 </Link>
 
                 <button
