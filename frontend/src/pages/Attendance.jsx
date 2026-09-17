@@ -11,7 +11,7 @@ const [loading, setLoading] = useState(false);
 const [selectedDate, setSelectedDate] = useState("");
     const [user, setUser] = useState(null);
 
-    const isAdmin = user?.role === "admin";
+    const isAdmin = ["admin", "super_admin"].includes(user?.role);
 
 useEffect(() => {
     fetchStudents();
@@ -45,7 +45,7 @@ const fetchAttendance = async () => {
 const isMarked = (studentId) => {
     return attendance.some(
         (a) =>
-            a.studentId?._id === studentId &&
+            String(a.studentId?._id || a.studentId) === String(studentId) &&
             new Date(a.date).toDateString() ===
             new Date().toDateString()
     );
@@ -83,6 +83,7 @@ const markAttendance = async (studentId, status) => {
     } catch (error) {
 
         console.log(error);
+        alert(error.response?.data?.message || "Unable to mark attendance.");
 
     } finally {
 

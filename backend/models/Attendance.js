@@ -64,7 +64,7 @@ const attendanceSchema = new mongoose.Schema({
 
 },{timestamps:true});
 
-attendanceSchema.pre("validate", function calculateAttendance(next) {
+attendanceSchema.pre("validate", function calculateAttendance() {
     const totalClasses = Number(this.totalClasses) || 0;
     const attendedClasses = Number(this.attendedClasses) || 0;
 
@@ -84,7 +84,6 @@ attendanceSchema.pre("validate", function calculateAttendance(next) {
         ? Number(((this.attendedClasses / this.totalClasses) * 100).toFixed(2))
         : 0;
 
-    next();
 });
 
 attendanceSchema.index({ studentId: 1, subject: 1, date: 1 });

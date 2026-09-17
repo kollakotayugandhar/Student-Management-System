@@ -294,7 +294,7 @@ exports.verifyPayment = async (req, res) => {
             payment.razorpayPaymentId = razorpay_payment_id;
             payment.razorpaySignature = razorpay_signature;
             payment.paidAt = new Date();
-            fee.paidAmount += payment.amount;
+            fee.paidFees += payment.amount;
             fee.recalculate();
             await fee.save();
         }

@@ -1,10 +1,15 @@
 const mongoose = require("mongoose");
 
+const generateStudentId = () => `STU${new Date().getFullYear()}-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
 const studentSchema = new mongoose.Schema({
 
     studentId:{
         type:String,
-        unique:true
+        unique:true,
+        required:true,
+        trim:true,
+        default: generateStudentId
     },
 
     userId:{
@@ -33,16 +38,39 @@ const studentSchema = new mongoose.Schema({
         lowercase:true
     },
 
-    password:String,
+    password:{
+        type:String,
+        default:"Student@123"
+    },
+
+    userId:{
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"User"
+    },
 
     course:{
         type:String,
         required:true
     },
 
+    department:{
+        type:String,
+        default:""
+    },
+
     year:{
         type:Number,
         required:true
+    },
+
+    semester:{
+        type:Number,
+        default:null
+    },
+
+    section:{
+        type:String,
+        default:"A"
     },
 
     phone:String,
@@ -82,5 +110,13 @@ const studentSchema = new mongoose.Schema({
     }
 
 },{timestamps:true, strict:false});
+
+studentSchema.pre("validate", function() {
+    if (!this.studentId || !String(this.studentId).trim()) {
+        this.studentId = generateStudentId();
+    }
+});
+
+studentSchema.statics.generateStudentId = generateStudentId;
 
 module.exports = mongoose.model("Student", studentSchema);

@@ -78,13 +78,15 @@ function Home() {
             title: "Student Portal",
             icon: <FaStudentPortalHome size={30} />,
             path: "/student-portal",
-            description: "Access student profile, attendance, fees, notices, and timetable."
+            description: "Access student profile, attendance, fees, notices, and timetable.",
+            adminOnly: true
         },
         {
             title: "Faculty Portal",
             icon: <FaFacultyPortalHome size={30} />,
             path: "/faculty-portal",
-            description: "Manage attendance, marks, assignments, notes, exams, leave, and salary."
+            description: "Manage attendance, marks, assignments, notes, exams, leave, and salary.",
+            adminOnly: true
         },
         {
             title: "Principal Dashboard",
@@ -193,13 +195,15 @@ function Home() {
     const filteredModules = useMemo(
         () =>
             modules
-                .filter((module) => !module.adminOnly || user?.role === "admin")
+                .filter((module) => !module.adminOnly || ["admin", "super_admin"].includes(user?.role))
                 .filter((module) =>
                     module.title.toLowerCase().includes(search.toLowerCase()) ||
                     module.description.toLowerCase().includes(search.toLowerCase())
                 ),
         [modules, search, user]
     );
+
+    const isAdmin = ["admin", "super_admin"].includes(user?.role);
 
     return (
         <div className="relative min-h-screen bg-slate-950 text-white px-6 py-10 overflow-hidden">
@@ -235,23 +239,25 @@ function Home() {
                                 </button>
                             </div>
                         </div>
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            {stats.map((stat) => (
-                                <div key={stat.label} className="group rounded-3xl border border-white/10 bg-slate-950/90 p-6 shadow-xl shadow-slate-950/20 transition duration-500 hover:-translate-y-1 hover:border-cyan-500/30">
-                                    <div className="flex items-center justify-between gap-4">
-                                        <div className="text-sm uppercase tracking-[0.3em] text-slate-400">{stat.label}</div>
-                                        <div className="rounded-2xl bg-slate-800/80 p-3 transition duration-500 group-hover:-translate-y-1 group-hover:scale-110">
-                                            {stat.icon}
+                        {isAdmin && (
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                {stats.map((stat) => (
+                                    <div key={stat.label} className="group rounded-3xl border border-white/10 bg-slate-950/90 p-6 shadow-xl shadow-slate-950/20 transition duration-500 hover:-translate-y-1 hover:border-cyan-500/30">
+                                        <div className="flex items-center justify-between gap-4">
+                                            <div className="text-sm uppercase tracking-[0.3em] text-slate-400">{stat.label}</div>
+                                            <div className="rounded-2xl bg-slate-800/80 p-3 transition duration-500 group-hover:-translate-y-1 group-hover:scale-110">
+                                                {stat.icon}
+                                            </div>
                                         </div>
+                                        <p className="mt-6 text-4xl font-bold text-white">{stat.value}</p>
                                     </div>
-                                    <p className="mt-6 text-4xl font-bold text-white">{stat.value}</p>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </section>
 
-                <div className="grid gap-6 xl:grid-cols-[0.9fr_0.65fr]">
+                {isAdmin && <div className="grid gap-6 xl:grid-cols-[0.9fr_0.65fr]">
                     <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">
                         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                             <div>
@@ -345,7 +351,7 @@ function Home() {
                             <p className="mt-4 text-slate-400">Update your password regularly and enable settings to protect student data.</p>
                         </div>
                     </aside>
-                </div>
+                </div>}
             </div>
         </div>
     );

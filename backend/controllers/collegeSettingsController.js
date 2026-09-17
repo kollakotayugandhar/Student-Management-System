@@ -20,7 +20,7 @@ const getOrCreateSettings = () =>
     CollegeSettings.findOneAndUpdate(
         { settingsKey: SETTINGS_KEY },
         { $setOnInsert: { settingsKey: SETTINGS_KEY } },
-        { new: true, upsert: true, runValidators: true }
+        { returnDocument: "after", upsert: true, runValidators: true }
     );
 
 const firstValue = (value) => (Array.isArray(value) ? value[0] : value);

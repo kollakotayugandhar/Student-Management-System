@@ -5,13 +5,29 @@ const Fee = require("../models/Fee");
 const TeachingMaterial = require("../models/TeachingMaterial");
 const Announcement = require("../models/Announcement");
 const Timetable = require("../models/Timetable");
+const SubjectAllocation = require("../models/SubjectAllocation");
 const { buildStudentPortalSummary } = require("../utils/studentPortalHelpers");
+const { getStudentAllocationFilter } = require("../utils/academicAccess");
+
+const getAuthorizedStudentId = (req) => {
+    const requestedStudentId = req.params.studentId || req.user?.studentId;
+    const isAdmin = ["admin", "super_admin"].includes(req.user?.role);
+
+    if (!isAdmin && (!req.user?.studentId || String(requestedStudentId) !== String(req.user.studentId))) {
+        return null;
+    }
+
+    return requestedStudentId;
+};
 
 exports.getStudentPortalData = async (req, res) => {
     try {
-        const studentId = req.params.studentId || req.user?.studentId;
+        const studentId = getAuthorizedStudentId(req);
+        if (req.user?.role !== "student" && !["admin", "super_admin"].includes(req.user?.role)) {
+            return res.status(403).json({ success: false, message: "Only students and admins can access student portal data" });
+        }
         if (!studentId) {
-            return res.status(400).json({ success: false, message: "Student ID is required" });
+            return res.status(403).json({ success: false, message: "You can only access your own student portal data" });
         }
 
         const student = await Student.findById(studentId).lean();
@@ -19,11 +35,26 @@ exports.getStudentPortalData = async (req, res) => {
             return res.status(404).json({ success: false, message: "Student not found" });
         }
 
+        const studentAllocations = await SubjectAllocation.find(getStudentAllocationFilter(student._id))
+            .populate("subject")
+            .populate("faculty", "fullName department")
+            .lean();
+
+        const studentSubjectIds = studentAllocations.map((allocation) => allocation.subject?._id || allocation.subject).filter(Boolean);
+        const studentFacultyIds = studentAllocations.map((allocation) => allocation.faculty?._id || allocation.faculty).filter(Boolean);
+
         const [attendance, results, fee, assignments, announcements, timetable] = await Promise.all([
             Attendance.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10),
             Result.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10),
             Fee.findOne({ studentId: student._id }).lean(),
-            TeachingMaterial.find({ status: "active" }).sort({ dueDate: 1, createdAt: -1 }).limit(8),
+            TeachingMaterial.find({
+                status: "active",
+                $or: [
+                    { faculty: { $in: studentFacultyIds } },
+                    { subject: { $in: studentSubjectIds } },
+                    { department: student.course || "General" }
+                ]
+            }).sort({ dueDate: 1, createdAt: -1 }).limit(8),
             Announcement.find({ status: "active" }).sort({ createdAt: -1 }).limit(10),
             Timetable.find({ department: student.course || "General", semester: student.year || 1 }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10)
         ]);
@@ -50,9 +81,12 @@ exports.getStudentPortalData = async (req, res) => {
 
 exports.submitAssignment = async (req, res) => {
     try {
-        const studentId = req.params.studentId || req.user?.studentId;
+        const studentId = getAuthorizedStudentId(req);
+        if (req.user?.role !== "student" && !["admin", "super_admin"].includes(req.user?.role)) {
+            return res.status(403).json({ success: false, message: "Only students and admins can submit student portal assignments" });
+        }
         if (!studentId) {
-            return res.status(400).json({ success: false, message: "Student ID is required" });
+            return res.status(403).json({ success: false, message: "You can only submit assignments for your own student account" });
         }
 
         const { assignmentId, note } = req.body;

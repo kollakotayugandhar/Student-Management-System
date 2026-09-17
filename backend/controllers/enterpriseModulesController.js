@@ -112,7 +112,11 @@ exports.getBooks = async (req, res) => {
 
 exports.createBook = async (req, res) => {
     try {
-        const book = await LibraryBook.create(req.body);
+        const book = await LibraryBook.create({
+            ...req.body,
+            availableCopies: Number(req.body.availableCopies || 1),
+            issuedCopies: Number(req.body.issuedCopies || 0)
+        });
         res.status(201).json({ success: true, data: book });
     } catch (error) {
         withError(res, error);

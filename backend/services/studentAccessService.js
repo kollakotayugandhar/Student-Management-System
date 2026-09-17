@@ -1,5 +1,5 @@
 const Student = require("../models/Student");
-const { isAdminRole } = require("../utils/roles");
+const { STUDENT_RECORD_VIEW_ROLES, isAdminRole } = require("../utils/roles");
 
 const sameText = (a, b) =>
     Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
@@ -11,8 +11,10 @@ const resolveStudentForUser = async (user) => {
 
     const query = {
         $or: [
+            { _id: user.studentId },
             { userId: user.id },
             { email: user.email?.toLowerCase() },
+            { rollNumber: user.rollNumber },
             { name: new RegExp(`^${String(user.name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }
         ].filter((condition) => Object.values(condition)[0])
     };
@@ -28,7 +30,7 @@ const resolveStudentForUser = async (user) => {
 };
 
 const userCanAccessStudent = async (user, studentId) => {
-    if (isAdminRole(user?.role)) {
+    if (STUDENT_RECORD_VIEW_ROLES.includes(user?.role)) {
         return true;
     }
 
@@ -46,7 +48,7 @@ const userCanAccessStudent = async (user, studentId) => {
 };
 
 const studentRecordFilter = async (req) => {
-    if (isAdminRole(req.user?.role)) {
+    if (STUDENT_RECORD_VIEW_ROLES.includes(req.user?.role)) {
         return {};
     }
 
@@ -60,7 +62,7 @@ const studentRecordFilter = async (req) => {
 };
 
 const ownedStudentIdFilter = async (req) => {
-    if (isAdminRole(req.user?.role)) {
+    if (STUDENT_RECORD_VIEW_ROLES.includes(req.user?.role)) {
         return {};
     }
 

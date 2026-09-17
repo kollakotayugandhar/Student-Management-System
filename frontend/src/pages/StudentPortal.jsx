@@ -2,7 +2,18 @@ import { useEffect, useState } from "react";
 import api from "../api/axios";
 
 function StudentPortal() {
-    const [studentId, setStudentId] = useState("");
+    const [user] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null");
+        } catch {
+            return null;
+        }
+    });
+    const isStudent = user?.role === "student";
+    const [studentId, setStudentId] = useState(() => {
+        if (isStudent) return user.studentId || "";
+        return localStorage.getItem("studentPortalId") || "";
+    });
     const [portalData, setPortalData] = useState(null);
     const [loading, setLoading] = useState(false);
 
@@ -21,11 +32,10 @@ function StudentPortal() {
     };
 
     useEffect(() => {
-        const stored = localStorage.getItem("studentPortalId");
-        if (stored) {
-            setStudentId(stored);
+        if (isStudent && studentId) {
+            loadPortal();
         }
-    }, []);
+    }, [isStudent, studentId]);
 
     const handleSubmit = async () => {
         localStorage.setItem("studentPortalId", studentId);
@@ -42,10 +52,14 @@ function StudentPortal() {
                 </header>
 
                 <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
-                    <div className="flex flex-col gap-4 md:flex-row">
-                        <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Enter student ID or object ID" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
-                        <button onClick={handleSubmit} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load portal</button>
-                    </div>
+                    {isStudent ? (
+                        <p className="text-slate-300">Your attendance, marks, fees, assignments, and timetable are shown below.</p>
+                    ) : (
+                        <div className="flex flex-col gap-4 md:flex-row">
+                            <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Enter student ID or object ID" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
+                            <button onClick={handleSubmit} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load portal</button>
+                        </div>
+                    )}
 
                     {loading && <p className="mt-6 text-slate-400">Loading portal data...</p>}
 

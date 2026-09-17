@@ -25,6 +25,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Settings from "./pages/Settings";
 import Profile from "./pages/Profile";
+import RolePortalDashboard from "./pages/RolePortalDashboard";
 
 // Faculty Routes
 import FacultyManagement from "./pages/FacultyManagement";
@@ -60,10 +61,13 @@ import FacultyPortal from "./pages/FacultyPortal";
 import PrincipalDashboard from "./pages/PrincipalDashboard";
 import EnterpriseModules from "./pages/EnterpriseModules";
 import EnterprisePages from "./pages/EnterprisePages";
-
-const adminRoles = ["super_admin", "admin"];
-const facultyAccessRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal", "admin", "super_admin"];
-const hodAccessRoles = ["hod", "principal", "admin", "super_admin"];
+import Library from "./pages/Library";
+import Transport from "./pages/Transport";
+import {
+    adminRoles,
+    facultyAccessRoles,
+    hodAccessRoles
+} from "./config/rolePortals";
 
 const ProtectedRoute = ({ children }) => {
     const location = useLocation();
@@ -151,6 +155,29 @@ const HODRoute = ({ children }) => {
     );
 };
 
+const RoleRoute = ({ allowedRoles, children }) => {
+    const location = useLocation();
+    const token = localStorage.getItem("token");
+    const rawUser = localStorage.getItem("user");
+    const user = rawUser ? JSON.parse(rawUser) : null;
+
+    if (!token) {
+        return <Navigate to="/login" replace />;
+    }
+
+    if (!user || !allowedRoles.includes(user.role)) {
+        return <Navigate to="/dashboard" replace />;
+    }
+
+    return (
+        <div key={location.pathname}>
+            <Navbar />
+            {children}
+            <BrandFooter />
+        </div>
+    );
+};
+
 function App() {
     return (
         <BrandingProvider>
@@ -158,6 +185,7 @@ function App() {
                 <Routes>
                     <Route path="/" element={<Landing />} />
                     <Route path="/login" element={<Login />} />
+                    <Route path="/login/:portalKey" element={<Login />} />
                     <Route path="/register" element={<Register />} />
 
                     <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
@@ -188,8 +216,8 @@ function App() {
                     <Route path="/admission-management" element={<ProtectedRoute><AdmissionManagement /></ProtectedRoute>} />
                     <Route path="/enterprise-modules" element={<ProtectedRoute><EnterpriseModules /></ProtectedRoute>} />
                     <Route path="/departments" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
-                    <Route path="/library" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
-                    <Route path="/transport" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
+                    <Route path="/library" element={<ProtectedRoute><Library /></ProtectedRoute>}/>
+                    <Route path="/transport"element={<ProtectedRoute><Transport /></ProtectedRoute>}/>
                     <Route path="/enterprise/:section" element={<ProtectedRoute><EnterprisePages /></ProtectedRoute>} />
                     <Route path="/alumni" element={<ProtectedRoute><EnterprisePages section="alumni" /></ProtectedRoute>} />
                     <Route path="/hr" element={<ProtectedRoute><EnterprisePages section="hr" /></ProtectedRoute>} />
@@ -209,6 +237,16 @@ function App() {
 
                     {/* HOD Dashboard */}
                     <Route path="/hod/dashboard" element={<HODRoute><HODDashboard /></HODRoute>} />
+
+                    {/* Role Login Portal Dashboards */}
+                    <Route path="/super-admin/dashboard" element={<RoleRoute allowedRoles={["super_admin"]}><RolePortalDashboard portalKey="super-admin" /></RoleRoute>} />
+                    <Route path="/principal/dashboard" element={<RoleRoute allowedRoles={["principal"]}><RolePortalDashboard portalKey="principal" /></RoleRoute>} />
+                    <Route path="/faculty/dashboard" element={<RoleRoute allowedRoles={["faculty"]}><RolePortalDashboard portalKey="faculty" /></RoleRoute>} />
+                    <Route path="/language-teacher/dashboard" element={<RoleRoute allowedRoles={["language_teacher"]}><RolePortalDashboard portalKey="language-teacher" /></RoleRoute>} />
+                    <Route path="/parent/dashboard" element={<RoleRoute allowedRoles={["parent"]}><RolePortalDashboard portalKey="parent" /></RoleRoute>} />
+                    <Route path="/accountant/dashboard" element={<RoleRoute allowedRoles={["accountant"]}><RolePortalDashboard portalKey="accountant" /></RoleRoute>} />
+                    <Route path="/librarian/dashboard" element={<RoleRoute allowedRoles={["librarian"]}><RolePortalDashboard portalKey="librarian" /></RoleRoute>} />
+                    <Route path="/transport/dashboard" element={<RoleRoute allowedRoles={["transport_manager"]}><RolePortalDashboard portalKey="transport-manager" /></RoleRoute>} />
 
                     {/* Faculty Leave */}
                     <Route path="/leave-management" element={<FacultyRoute><LeaveManagement /></FacultyRoute>} />

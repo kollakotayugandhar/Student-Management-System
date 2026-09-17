@@ -48,5 +48,65 @@ body{
     background:#020617;
     font-family:Arial, Helvetica, sans-serif;
 }
+
+/* Dark theme color variables */
+:root{
+  --erp-bg: #020617;
+  --erp-surface: rgba(15,23,42,0.85);
+  --erp-text: #e6eef8;
+  --erp-muted: #94a3b8;
+  --erp-border: rgba(255,255,255,0.06);
+}
+
+/* Make page text default to light on the dark background */
+body {
+  background: var(--erp-bg);
+  color: var(--erp-text);
+}
+
+/* Ensure form controls and selects inherit readable text color */
+input,
+select,
+textarea,
+.form-control,
+.btn {
+  color: inherit;
+}
+
+/* Placeholder and muted text */
+::placeholder {
+  color: var(--erp-muted);
+  opacity: 1;
+}
+
+/* Cards and panels should use surface background and readable text */
+.card,
+.card-body,
+.card-header,
+.table,
+.table th,
+.table td {
+  background: transparent;
+  color: inherit;
+  border-color: var(--erp-border);
+}
+
+/* Select option text: keep default (often dark on light dropdown), but force readable when rendered inline */
+select option {
+  color: initial;
+}
+
+/* Tables: make headers and rows readable */
+table thead th,
+table tbody td {
+  color: inherit;
+}
+
+/* Buttons: ensure label color is readable */
+.btn,
+.btn * {
+  color: inherit;
+}
+
  
  

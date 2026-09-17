@@ -3,6 +3,7 @@ import api from "../api/axios";
 
 function FacultyPortal() {
     const [facultyId, setFacultyId] = useState("");
+    const [facultyOptions, setFacultyOptions] = useState([]);
     const [dashboard, setDashboard] = useState(null);
     const [form, setForm] = useState({ studentId: "", subject: "", status: "Present", date: "" });
     const [marksForm, setMarksForm] = useState({ studentId: "", studentName: "", semester: "", subject: "", marks: "" });
@@ -12,6 +13,10 @@ function FacultyPortal() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
+        api.get("/faculty?limit=100")
+            .then((res) => setFacultyOptions(res.data?.data || []))
+            .catch((error) => console.error(error));
+
         const stored = localStorage.getItem("facultyPortalId");
         if (stored) {
             setFacultyId(stored);
@@ -97,7 +102,15 @@ function FacultyPortal() {
 
                 <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
                     <div className="flex flex-col gap-4 md:flex-row">
-                        <input value={facultyId} onChange={(e) => setFacultyId(e.target.value)} placeholder="Enter faculty ID" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
+                        <select value={facultyId} onChange={(e) => setFacultyId(e.target.value)} className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none">
+                            <option value="">Choose faculty or demo faculty ID</option>
+                            {facultyOptions.map((faculty) => (
+                                <option key={faculty._id} value={faculty.employeeId || faculty._id}>
+                                    {faculty.fullName} - {faculty.employeeId} - {faculty.subject || "No subject"}
+                                </option>
+                            ))}
+                        </select>
+                        <input value={facultyId} onChange={(e) => setFacultyId(e.target.value)} placeholder="Employee ID, e.g. FAC-DEMO-001" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
                         <button onClick={() => { localStorage.setItem("facultyPortalId", facultyId); loadDashboard(); }} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load dashboard</button>
                     </div>
 
@@ -112,6 +125,8 @@ function FacultyPortal() {
                                         <p><span className="text-slate-500">Name:</span> {dashboard.faculty?.fullName}</p>
                                         <p><span className="text-slate-500">Department:</span> {dashboard.faculty?.department}</p>
                                         <p><span className="text-slate-500">Designation:</span> {dashboard.faculty?.designation}</p>
+                                        <p><span className="text-slate-500">Employee ID:</span> {dashboard.faculty?.employeeId}</p>
+                                        <p><span className="text-slate-500">Assigned subjects:</span> {(dashboard.allocations || []).map((allocation) => allocation.subject?.subjectName || allocation.subject).join(", ") || dashboard.faculty?.subject || "None"}</p>
                                     </div>
                                 </div>
                                 <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">

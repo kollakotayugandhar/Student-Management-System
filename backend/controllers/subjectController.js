@@ -229,7 +229,7 @@ exports.assignSubjectToClass = async (req, res) => {
                 academicYear,
                 status: "active"
             },
-            { new: true, upsert: true, runValidators: true }
+            { returnDocument: "after", upsert: true, runValidators: true }
         )
             .populate("subject")
             .populate("faculty", "fullName employeeId designation");

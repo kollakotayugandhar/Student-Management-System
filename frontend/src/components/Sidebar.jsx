@@ -40,7 +40,323 @@ function Sidebar() {
         navigate("/login");
     };
 
+    const isAdminRole = ["super_admin", "admin"].includes(user?.role);
+    const isFacultyRole = ["faculty", "language_teacher", "hod", "principal"].includes(user?.role);
+    const isStudentRole = user?.role === "student";
+    const isParentRole = user?.role === "parent";
+    const isAccountantRole = user?.role === "accountant";
+    const isLibrarianRole = user?.role === "librarian";
+    const isTransportRole = user?.role === "transport_manager";
+
     const isActive = (path) => location.pathname === path;
+
+    const renderAdminNavigation = () => (
+        <>
+            <Link
+                to="/dashboard"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/dashboard")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaTachometerAlt /> Dashboard
+            </Link>
+
+            <Link
+                to="/students"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/students")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaUserGraduate /> Students
+            </Link>
+
+            <Link
+                to="/attendance"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/attendance")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaClipboardList /> Attendance
+            </Link>
+
+            <Link
+                to="/results"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/results")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaChartBar /> Results
+            </Link>
+
+            <Link
+                to="/fees"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/fees") || isActive("/feesmanagement")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaMoneyBillWave /> Fees
+            </Link>
+
+            <Link
+                to="/reports"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/reports")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaChartBar /> Reports
+            </Link>
+
+            <Link
+                to="/student-portal"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/student-portal")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaStudentPortalIcon /> Student Portal
+            </Link>
+
+            <Link
+                to="/faculty-portal"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/faculty-portal")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaFacultyPortalIcon /> Faculty Portal
+            </Link>
+
+            <Link
+                to="/principal-dashboard"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/principal-dashboard")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaPrincipalIcon /> Principal Dashboard
+            </Link>
+
+            <Link
+                to="/academic-management"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/academic-management")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaCalendarAlt /> Academic
+            </Link>
+
+            <Link
+                to="/admission-management"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/admission-management")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaUserPlus /> Admissions
+            </Link>
+
+            <Link
+                to="/departments"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/departments")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaBuilding /> Departments
+            </Link>
+
+            <Link
+                to="/library"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/library")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaBook /> Library
+            </Link>
+
+            <Link
+                to="/transport"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/transport")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaBus /> Transport
+            </Link>
+
+            <Link
+                to="/enterprise-modules"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/enterprise-modules")
+                        ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
+                        : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaBuilding /> Enterprise
+            </Link>
+        </>
+    );
+
+    const renderStudentNavigation = () => (
+        <>
+            <Link
+                to="/dashboard"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/dashboard") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaTachometerAlt /> Dashboard
+            </Link>
+
+            <Link
+                to="/attendance"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/attendance") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaClipboardList /> Attendance
+            </Link>
+
+            <Link
+                to="/results"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/results") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaChartBar /> Results
+            </Link>
+
+            <Link
+                to="/fees"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaMoneyBillWave /> Fees
+            </Link>
+
+            <Link
+                to="/student-portal"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/student-portal") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaStudentPortalIcon /> Student Portal
+            </Link>
+        </>
+    );
+
+    const renderFacultyNavigation = () => (
+        <>
+            <Link
+                to="/dashboard"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/dashboard") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaTachometerAlt /> Dashboard
+            </Link>
+
+            <Link
+                to="/attendance"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/attendance") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaClipboardList /> Attendance
+            </Link>
+
+            <Link
+                to="/results"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/results") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaChartBar /> Results
+            </Link>
+
+            <Link
+                to="/timetable"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/timetable") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaCalendarAlt /> Timetable
+            </Link>
+
+            <Link
+                to="/faculty-portal"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/faculty-portal") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaFacultyPortalIcon /> Faculty Portal
+            </Link>
+
+            <Link
+                to="/apply-leave"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/apply-leave") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaCalendarAlt /> Leave
+            </Link>
+        </>
+    );
+
+    const renderParentNavigation = () => (
+        <>
+            <Link
+                to="/dashboard"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/dashboard") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaTachometerAlt /> Dashboard
+            </Link>
+
+            <Link
+                to="/fees"
+                className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
+                    isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500/10 text-cyan-200 shadow-inner" : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
+                }`}
+            >
+                <FaMoneyBillWave /> Fees
+            </Link>
+        </>
+    );
+
+    const navigation = isAdminRole
+        ? renderAdminNavigation()
+        : isFacultyRole
+            ? renderFacultyNavigation()
+            : isStudentRole
+                ? renderStudentNavigation()
+                : isParentRole
+                    ? renderParentNavigation()
+                    : renderStudentNavigation();
 
     return (
 
@@ -59,171 +375,7 @@ function Sidebar() {
             </div>
 
             <div className="flex flex-col gap-3">
-
-                <Link
-                    to="/dashboard"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/dashboard")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaTachometerAlt /> Dashboard
-                </Link>
-
-                <Link
-                    to="/students"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/students")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaUserGraduate /> Students
-                </Link>
-
-                <Link
-                    to="/attendance"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/attendance")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaClipboardList /> Attendance
-                </Link>
-
-                <Link
-                    to="/results"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/results")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaChartBar /> Results
-                </Link>
-
-                <Link
-                    to="/fees"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/fees") || isActive("/feesmanagement")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaMoneyBillWave /> Fees
-                </Link>
-
-                <Link
-                    to="/reports"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/reports")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaChartBar /> Reports
-                </Link>
-
-                <Link
-                    to="/student-portal"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/student-portal")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaStudentPortalIcon /> Student Portal
-                </Link>
-
-                <Link
-                    to="/faculty-portal"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/faculty-portal")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaFacultyPortalIcon /> Faculty Portal
-                </Link>
-
-                <Link
-                    to="/principal-dashboard"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/principal-dashboard")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaPrincipalIcon /> Principal Dashboard
-                </Link>
-
-                <Link
-                    to="/academic-management"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/academic-management")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaCalendarAlt /> Academic
-                </Link>
-
-                <Link
-                    to="/admission-management"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/admission-management")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaUserPlus /> Admissions
-                </Link>
-
-                <Link
-                    to="/departments"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/departments")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaBuilding /> Departments
-                </Link>
-
-                <Link
-                    to="/library"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/library")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaBook /> Library
-                </Link>
-
-                <Link
-                    to="/transport"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/transport")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaBus /> Transport
-                </Link>
-
-                <Link
-                    to="/enterprise-modules"
-                    className={`flex items-center gap-3 rounded-3xl px-4 py-3 text-sm font-medium transition ${
-                        isActive("/enterprise-modules")
-                            ? "bg-cyan-500/10 text-cyan-200 shadow-inner"
-                            : "text-slate-200 hover:bg-cyan-500/10 hover:text-cyan-100"
-                    }`}
-                >
-                    <FaBuilding /> Enterprise
-                </Link>
+                {navigation}
 
                 <button
                     onClick={logout}

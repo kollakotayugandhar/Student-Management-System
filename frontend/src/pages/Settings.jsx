@@ -135,7 +135,7 @@ function Settings() {
         }
     };
 
-    const handleSavePassword = (e) => {
+    const handleSavePassword = async (e) => {
         e.preventDefault();
         if (passwordForm.newPassword !== passwordForm.confirmPassword) {
             setSaveStatus("Passwords do not match.");
@@ -145,8 +145,24 @@ function Settings() {
             setSaveStatus("Password must be at least 8 characters.");
             return;
         }
-        setSaveStatus("Password updated successfully.");
-        setPasswordForm({ current: "", newPassword: "", confirmPassword: "" });
+        try {
+            const token = localStorage.getItem("token");
+            if (!token) {
+                setSaveStatus("Please log in again to change your password.");
+                return;
+            }
+
+            await api.post("/auth/change-password", {
+                currentPassword: passwordForm.current,
+                newPassword: passwordForm.newPassword,
+                confirmPassword: passwordForm.confirmPassword
+            });
+
+            setSaveStatus("Password updated successfully.");
+            setPasswordForm({ current: "", newPassword: "", confirmPassword: "" });
+        } catch (error) {
+            setSaveStatus(error.response?.data?.message || error.message || "Password update failed.");
+        }
     };
 
     return (

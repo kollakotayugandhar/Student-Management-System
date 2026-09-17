@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const libraryBookSchema = new mongoose.Schema(
     {
+        bookId: { type: String, unique: true, trim: true },
         title: { type: String, required: true, trim: true },
         author: { type: String, required: true, trim: true },
         category: { type: String, trim: true },
@@ -14,5 +15,11 @@ const libraryBookSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+libraryBookSchema.pre("validate", function assignBookId() {
+    if (!this.bookId) {
+        this.bookId = `LIB-${new Date().getFullYear()}-${Date.now().toString(36).toUpperCase()}`;
+    }
+});
 
 module.exports = mongoose.model("LibraryBook", libraryBookSchema);

@@ -17,6 +17,19 @@ const userSchema = new mongoose.Schema({
         trim: true
     },
 
+    rollNumber: {
+        type: String,
+        default: null,
+        trim: true,
+        index: true
+    },
+
+    studentId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Student",
+        default: null
+    },
+
     password: {
         type: String,
         required: true
@@ -26,6 +39,11 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: USER_ROLES,
         default: "student"
+    },
+
+    mustChangePassword: {
+        type: Boolean,
+        default: false
     },
 
     // Faculty reference (if user is a faculty member)

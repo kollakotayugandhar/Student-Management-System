@@ -93,9 +93,8 @@ feeSchema.virtual("pendingAmount").get(function getPendingAmount() {
 feeSchema.set("toJSON", { virtuals: true });
 feeSchema.set("toObject", { virtuals: true });
 
-feeSchema.pre("validate", function calculateBeforeValidate(next) {
+feeSchema.pre("validate", function calculateBeforeValidate() {
     this.recalculate();
-    next();
 });
 
 module.exports = mongoose.model("Fee", feeSchema);

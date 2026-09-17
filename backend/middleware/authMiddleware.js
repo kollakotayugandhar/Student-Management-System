@@ -6,8 +6,6 @@ const protect = async (req, res, next) => {
 
         const authHeader = req.headers.authorization;
 
-        console.log("AUTH HEADER:", authHeader);
-
         if (!authHeader) {
             return res.status(401).json({
                 message: "Not authorized, no token"
@@ -16,21 +14,18 @@ const protect = async (req, res, next) => {
 
         const token = authHeader.split(" ")[1];
 
-        const tokenPreview = token ? `${token.slice(0, 10)}...` : null;
-        console.log("TOKEN PREVIEW:", tokenPreview);
-
         const jwtSecret = process.env.JWT_SECRET || "secretkey";
-        const secretSource = process.env.JWT_SECRET ? "env" : "fallback";
-        console.log("JWT secret source:", secretSource);
 
         const decoded = jwt.verify(token, jwtSecret);
 
-        console.log("DECODED:", decoded);
-
-        const user = await User.findById(decoded.id).select("name email role facultyId status");
+        const user = await User.findById(decoded.id).select("name email role facultyId studentId rollNumber status");
 
         if (!user) {
             return res.status(401).json({ message: "User not found" });
+        }
+
+        if (user.status !== "active") {
+            return res.status(403).json({ message: "Account is not active" });
         }
 
         req.user = {
@@ -39,14 +34,15 @@ const protect = async (req, res, next) => {
             email: user.email,
             role: user.role,
             facultyId: user.facultyId,
-            status: user.status
+            studentId: user.studentId || decoded.studentId || null,
+            rollNumber: user.rollNumber || decoded.rollNumber || null,
+            status: user.status,
+            portal: decoded.portal || null
         };
 
         next();
 
     } catch (error) {
-
-        console.log("JWT ERROR:", error.message);
 
         return res.status(401).json({
             message: error.message

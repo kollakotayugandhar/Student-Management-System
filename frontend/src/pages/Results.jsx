@@ -1,14 +1,33 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
 import api from "../api/axios";
+
+const branchCourses = {
+    "Computer Science": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Database Management Systems", "Data Structures", "Web Development", "Cloud Computing", "Cyber Security"],
+    "Information Technology": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Database Management Systems", "Web Development", "Cloud Computing", "Cyber Security", "Information Security"],
+    "Electronics": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Digital Electronics", "Microprocessors", "Embedded Systems", "Communication Systems"],
+    "Mechanical": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Engineering Mechanics", "Thermodynamics", "Manufacturing Technology", "CAD/CAM"],
+    "Civil": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Engineering Mechanics", "Surveying", "Structural Analysis", "Construction Management"],
+    "Electrical": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Circuit Theory", "Power Systems", "Electrical Machines", "Control Systems"]
+};
+
+const branches = Object.keys(branchCourses);
+
 function Results() {
 
-const [studentName, setStudentName] = useState("");
+const [rollNumber, setRollNumber] = useState("");
 const [marks, setMarks] = useState("");
+const [branch, setBranch] = useState(branches[0]);
+const [subject, setSubject] = useState(branchCourses[branches[0]][0]);
 
 const [results, setResults] = useState([]);
     const [user, setUser] = useState(null);
-    const isAdmin = user?.role === "admin";
+    const isAdmin = ["admin", "super_admin"].includes(user?.role);
+
+    const handleBranchChange = (event) => {
+        const nextBranch = event.target.value;
+        setBranch(nextBranch);
+        setSubject(branchCourses[nextBranch][0]);
+    };
 
 useEffect(() => {
     fetchResults();
@@ -58,12 +77,14 @@ const submitResult = async (e) => {
 
         try {
             await api.post("/results", {
-                studentName,
+                rollNumber,
+                subject,
+                branch,
                 marks: Number(marks),
                 grade
             });
 
-            setStudentName("");
+            setRollNumber("");
             setMarks("");
 
             fetchResults();
@@ -92,14 +113,33 @@ return (
 
                 <input
                     type="text"
-                    placeholder="Student Name"
-                    value={studentName}
+                    placeholder="Student Roll Number"
+                    value={rollNumber}
                     onChange={(e) =>
-                        setStudentName(e.target.value)
+                        setRollNumber(e.target.value)
                     }
                     className="w-full p-3 rounded bg-slate-900"
                     required
                 />
+
+                <div className="grid gap-4 md:grid-cols-2">
+                    <select
+                        value={branch}
+                        onChange={handleBranchChange}
+                        className="w-full rounded bg-slate-900 p-3"
+                    >
+                        {branches.map((item) => <option key={item} value={item}>{item}</option>)}
+                    </select>
+
+                    <select
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        className="w-full rounded bg-slate-900 p-3"
+                        required
+                    >
+                        {branchCourses[branch].map((course) => <option key={course} value={course}>{course}</option>)}
+                    </select>
+                </div>
 
                 <input
                     type="number"
@@ -134,7 +174,11 @@ return (
                 <tr className="bg-cyan-500">
 
                     <th className="p-3">
-                        Student Name
+                        Student Roll Number
+                    </th>
+
+                    <th className="p-3">
+                        Branch / Course
                     </th>
 
                     <th className="p-3">
@@ -160,7 +204,11 @@ return (
                     >
 
                         <td className="p-3">
-                            {item.studentName}
+                            {item.rollNumber || item.studentId?.rollNumber || "-"}
+                        </td>
+
+                        <td className="p-3">
+                            {item.branch || "General"} / {item.subject || "General"}
                         </td>
 
                         <td className="p-3">

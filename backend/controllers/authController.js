@@ -3,26 +3,110 @@ const Faculty = require("../models/Faculty");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { createNotification } = require("../services/notificationService");
+const {
+    FACULTY_ROLES,
+    LOGIN_PORTALS,
+    getLoginPortal,
+    getPortalForRole
+} = require("../utils/roles");
+
+const jwtSecret = process.env.JWT_SECRET || "secretkey";
+
+const safeUser = (user) => ({
+    _id: user._id,
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    facultyId: user.facultyId,
+    studentId: user.studentId || null,
+    rollNumber: user.rollNumber || null,
+    mustChangePassword: Boolean(user.mustChangePassword)
+});
+
+const comparePassword = async (user, password) => {
+    let isMatch = false;
+    const looksLikeHash = typeof user.password === "string" && /^\$2[aby]\$\d{2}\$/.test(user.password);
+
+    if (looksLikeHash) {
+        return bcrypt.compare(password, user.password);
+    }
+
+    if (password === user.password) {
+        isMatch = true;
+        user.password = await bcrypt.hash(password, 10);
+        await user.save();
+    }
+
+    return isMatch;
+};
+
+const resolveRequestedPortal = (req) => {
+    const portalInput = req.params.portal || req.body.portal || req.body.portalRole || req.body.role;
+
+    if (!portalInput) {
+        return { portal: null };
+    }
+
+    const portal = getLoginPortal(portalInput);
+
+    if (!portal) {
+        return {
+            error: {
+                status: 400,
+                message: "Unknown login portal"
+            }
+        };
+    }
+
+    return { portal };
+};
+
+exports.getLoginPortals = (req, res) => {
+    res.json({
+        success: true,
+        data: LOGIN_PORTALS.map(({ key, label, role, redirectPath }) => ({
+            key,
+            label,
+            role,
+            redirectPath
+        }))
+    });
+};
 
 // REGISTER
 exports.register = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, role, adminCode } = req.body;
 
-        const userExists = await User.findOne({ email });
+        const normalizedRole = String(role || "").trim().toLowerCase();
+        const publicRole = ["student", "faculty", "admin"].includes(normalizedRole) ? normalizedRole : "student";
 
-        if (userExists) {
+        if (["hod", "principal", "super_admin"].includes(normalizedRole)) {
             return res.status(400).json({
-                message: "User already exists"
+                message: "Higher-privilege roles cannot be self-registered from the public form"
             });
+        }
+
+        if (publicRole === "admin") {
+            const adminSecret = process.env.ADMIN_SECRET || "admin123";
+            if (String(adminCode || "") !== adminSecret) {
+                return res.status(401).json({ message: "Invalid admin registration code" });
+            }
+        }
+
+        const sanitizedEmail = String(email || "").trim().toLowerCase();
+        if (await User.findOne({ email: sanitizedEmail })) {
+            return res.status(400).json({ message: "User already exists" });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const user = await User.create({
             name,
-            email,
-            password: hashedPassword
+            email: sanitizedEmail,
+            password: hashedPassword,
+            role: publicRole
         });
 
         res.status(201).json({
@@ -45,34 +129,38 @@ exports.register = async (req, res) => {
 exports.login = async (req, res) => {
     try {
 
-        const { email, password } = req.body;
+        const { email, password, rollNumber } = req.body;
+        const identifier = (email || rollNumber || "").trim();
 
-        const user = await User.findOne({ email });
-
-        if (!user) {
+        if (!identifier || !password) {
             return res.status(400).json({
-                message: "Invalid Email"
+                message: "Email or Roll Number and password are required"
             });
         }
 
-        let isMatch = false;
-        const looksLikeHash = typeof user.password === 'string' && /^\$2[aby]\$\d{2}\$/.test(user.password);
+        const { portal: requestedPortal, error: portalError } = resolveRequestedPortal(req);
 
-        if (looksLikeHash) {
-            isMatch = await bcrypt.compare(password, user.password);
-        } else {
-            if (password === user.password) {
-                isMatch = true;
-                const newHash = await bcrypt.hash(password, 10);
-                try {
-                    user.password = newHash;
-                    await user.save();
-                    console.log("Upgraded legacy plaintext password to bcrypt for user:", user.email);
-                } catch (upgradeError) {
-                    console.log("Failed to upgrade password hash:", upgradeError.message);
-                }
-            }
+        if (portalError) {
+            return res.status(portalError.status).json({
+                message: portalError.message
+            });
         }
+
+        const normalizedIdentifier = identifier.toLowerCase();
+        const user = await User.findOne({
+            $or: [
+                { email: normalizedIdentifier },
+                { rollNumber: identifier }
+            ]
+        });
+
+        if (!user) {
+            return res.status(400).json({
+                message: "Invalid Email or Roll Number"
+            });
+        }
+
+        const isMatch = await comparePassword(user, password);
 
         if (!isMatch) {
             return res.status(400).json({
@@ -80,9 +168,29 @@ exports.login = async (req, res) => {
             });
         }
 
-        const jwtSecret = process.env.JWT_SECRET || "secretkey";
+        if (user.status !== "active") {
+            return res.status(403).json({
+                message: "Account is not active. Contact the administrator."
+            });
+        }
+
+        let resolvedPortal = requestedPortal || getPortalForRole(user.role);
+
+        // If user attempted to login to a portal they're not permitted for,
+        // do not block the login entirely. Instead, fallback to the user's
+        // actual portal and include a helpful message so frontend can redirect.
+        let portalMismatchMessage = null;
+        if (requestedPortal && !requestedPortal.allowedRoles.includes(user.role)) {
+            const fallbackPortal = getPortalForRole(user.role);
+            portalMismatchMessage = `Requested portal (${requestedPortal.label}) not allowed for this account. Redirecting to ${fallbackPortal?.label || 'default portal'}.`;
+            resolvedPortal = fallbackPortal;
+        }
+
         user.isOnline = true;
         user.lastLoginAt = new Date();
+        if (user.mustChangePassword === undefined) {
+            user.mustChangePassword = false;
+        }
         await user.save();
 
         let faculty = null;
@@ -94,7 +202,7 @@ exports.login = async (req, res) => {
             );
         }
 
-        if (["faculty", "language_teacher", "hod", "principal", "lab_assistant"].includes(user.role)) {
+        if (FACULTY_ROLES.includes(user.role)) {
             await createNotification({
                 facultyId: faculty?._id,
                 facultyName: faculty?.fullName || user.name,
@@ -108,25 +216,31 @@ exports.login = async (req, res) => {
         }
 
         const token = jwt.sign(
-            { id: user._id, role: user.role, facultyId: user.facultyId },
+            {
+                id: user._id,
+                role: user.role,
+                facultyId: user.facultyId,
+                studentId: user.studentId || null,
+                rollNumber: user.rollNumber || null,
+                portal: resolvedPortal?.key || null
+            },
             jwtSecret,
             { expiresIn: "7d" }
         );
 
-        const tokenPreview = token ? `${token.slice(0, 10)}...` : null;
-        console.log("Issued token preview (authController):", tokenPreview);
-
-        res.json({
+        const responsePayload = {
             token,
-            user: {
-                _id: user._id,
-                id: user._id,
-                name: user.name,
-                email: user.email,
-                role: user.role,
-                facultyId: user.facultyId
-            }
-        });
+            user: safeUser(user),
+            portal: resolvedPortal,
+            redirectPath: resolvedPortal?.redirectPath || "/home",
+            mustChangePassword: Boolean(user.mustChangePassword)
+        };
+
+        if (portalMismatchMessage) {
+            responsePayload.message = portalMismatchMessage;
+        }
+
+        res.json(responsePayload);
 
     } catch (error) {
         res.status(500).json({
@@ -136,6 +250,43 @@ exports.login = async (req, res) => {
 };
 
 // LOGOUT
+exports.changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword, confirmPassword } = req.body;
+        const user = await User.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        if (!newPassword || newPassword.length < 8) {
+            return res.status(400).json({ message: "New password must be at least 8 characters long" });
+        }
+
+        if (newPassword !== confirmPassword) {
+            return res.status(400).json({ message: "New password and confirm password do not match" });
+        }
+
+        if (currentPassword || user.mustChangePassword) {
+            const isValid = await comparePassword(user, currentPassword);
+            if (!isValid) {
+                return res.status(400).json({ message: "Current password is incorrect" });
+            }
+        }
+
+        user.password = await bcrypt.hash(newPassword, 10);
+        user.mustChangePassword = false;
+        await user.save();
+
+        res.json({
+            success: true,
+            message: "Password changed successfully"
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.logout = async (req, res) => {
     try {
         const user = await User.findByIdAndUpdate(
@@ -153,7 +304,7 @@ exports.logout = async (req, res) => {
             );
         }
 
-        if (user && ["faculty", "language_teacher", "hod", "principal", "lab_assistant"].includes(user.role)) {
+        if (user && FACULTY_ROLES.includes(user.role)) {
             await createNotification({
                 facultyId: faculty?._id,
                 facultyName: faculty?.fullName || user.name,

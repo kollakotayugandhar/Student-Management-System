@@ -12,7 +12,81 @@ export default function Navbar() {
     const dropdownRef = useRef();
 
     const isAdmin = ["super_admin", "admin"].includes(user?.role);
+    const isFaculty = ["faculty", "language_teacher", "hod", "principal"].includes(user?.role);
+    const isStudent = user?.role === "student";
+    const isParent = user?.role === "parent";
     const isActive = (path) => location.pathname === path;
+
+    const desktopLinks = isAdmin
+        ? (
+            <>
+                <Link to="/dashboard" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Dashboard</Link>
+                <Link to="/students" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/students") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Students</Link>
+                <Link to="/attendance" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Attendance</Link>
+                <Link to="/results" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Results</Link>
+                <Link to="/fees" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Fees</Link>
+            </>
+        ) : isFaculty
+            ? (
+                <>
+                    <Link to="/dashboard" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Dashboard</Link>
+                    <Link to="/attendance" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Attendance</Link>
+                    <Link to="/results" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Results</Link>
+                    <Link to="/timetable" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/timetable") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Timetable</Link>
+                </>
+            ) : isStudent
+                ? (
+                    <>
+                        <Link to="/dashboard" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Dashboard</Link>
+                        <Link to="/attendance" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Attendance</Link>
+                        <Link to="/results" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Results</Link>
+                        <Link to="/fees" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Fees</Link>
+                    </>
+                ) : isParent
+                    ? (
+                        <>
+                            <Link to="/dashboard" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Dashboard</Link>
+                            <Link to="/fees" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Fees</Link>
+                        </>
+                    ) : (
+                        <>
+                            <Link to="/dashboard" className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}>Dashboard</Link>
+                        </>
+                    );
+    const mobileLinks = isAdmin
+        ? (
+            <>
+                <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Dashboard</Link>
+                <Link to="/students" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/students") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Students</Link>
+                <Link to="/attendance" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Attendance</Link>
+                <Link to="/results" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Results</Link>
+                <Link to="/fees" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Fees</Link>
+            </>
+        ) : isFaculty
+            ? (
+                <>
+                    <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Dashboard</Link>
+                    <Link to="/attendance" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Attendance</Link>
+                    <Link to="/results" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Results</Link>
+                    <Link to="/timetable" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/timetable") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Timetable</Link>
+                </>
+            ) : isStudent
+                ? (
+                    <>
+                        <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Dashboard</Link>
+                        <Link to="/attendance" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Attendance</Link>
+                        <Link to="/results" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Results</Link>
+                        <Link to="/fees" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Fees</Link>
+                    </>
+                ) : isParent
+                    ? (
+                        <>
+                            <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Dashboard</Link>
+                            <Link to="/fees" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Fees</Link>
+                        </>
+                    ) : (
+                        <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>Dashboard</Link>
+                    );
 
     useEffect(() => {
         try {
@@ -71,36 +145,7 @@ export default function Navbar() {
 
                 <div className="hidden flex-1 items-center justify-between gap-6 md:flex">
                     <div className="flex flex-wrap items-center gap-3">
-                        <Link
-                            to="/dashboard"
-                            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}
-                        >
-                            Dashboard
-                        </Link>
-                        <Link
-                            to="/students"
-                            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/students") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}
-                        >
-                            Students
-                        </Link>
-                        <Link
-                            to="/attendance"
-                            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}
-                        >
-                            Attendance
-                        </Link>
-                        <Link
-                            to="/results"
-                            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}
-                        >
-                            Results
-                        </Link>
-                        <Link
-                            to="/fees"
-                            className={`rounded-full px-4 py-2 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20" : "text-slate-200 hover:bg-slate-800 hover:text-white"}`}
-                        >
-                            Fees
-                        </Link>
+                        {desktopLinks}
                     </div>
 
                     <div className="flex items-center gap-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-slate-300 shadow-inner shadow-slate-950/10 transition duration-300 hover:bg-slate-900/80">
@@ -170,30 +215,7 @@ export default function Navbar() {
             {mobileOpen && (
                 <div className="md:hidden border-t border-cyan-500/10 bg-slate-950/95 px-5 py-5 shadow-inner shadow-cyan-500/10">
                     <div className="space-y-3">
-                        <Link to="/dashboard" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/dashboard") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                            Dashboard
-                        </Link>
-                        {isAdmin && (
-                            <>
-                                <Link to="/students" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/students") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                                    Students
-                                </Link>
-                                <Link to="/attendance" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/attendance") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                                    Attendance
-                                </Link>
-                                <Link to="/results" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/results") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                                    Results
-                                </Link>
-                                <Link to="/fees" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                                    Fees
-                                </Link>
-                            </>
-                        )}
-                        {!isAdmin && (
-                            <Link to="/fees" className={`block rounded-3xl px-4 py-3 text-sm font-semibold transition ${isActive("/fees") || isActive("/feesmanagement") ? "bg-cyan-500 text-slate-950" : "text-slate-200 hover:bg-slate-900"}`}>
-                                Fees
-                            </Link>
-                        )}
+                        {mobileLinks}
                         <Link to="/settings" className="block rounded-3xl px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-900">
                             Settings
                         </Link>
