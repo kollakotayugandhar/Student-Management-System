@@ -80,6 +80,7 @@ export default function AddSubject() {
                             >
                                 <option value="">Select Department</option>
                                 <option value="Computer Science">Computer Science</option>
+                                <option value="MCA">MCA</option>
                                 <option value="Electronics">Electronics</option>
                                 <option value="Mechanical">Mechanical</option>
                                 <option value="Civil">Civil</option>

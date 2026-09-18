@@ -1,11 +1,16 @@
 const Leave = require("../models/Leave");
 const Faculty = require("../models/Faculty");
 const { createNotification } = require("../services/notificationService");
+const facultyRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal"];
 
 // APPLY FOR LEAVE
 exports.applyLeave = async (req, res) => {
     try {
         const { facultyId, leaveType, startDate, endDate, reason } = req.body;
+
+        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
+            return res.status(403).json({ success: false, message: "You can only request leave for your own faculty account" });
+        }
 
         if (!facultyId || !leaveType || !startDate || !endDate || !reason) {
             return res.status(400).json({
@@ -29,7 +34,7 @@ exports.applyLeave = async (req, res) => {
         });
 
         const faculty = await Faculty.findById(facultyId);
-        await createNotification({
+        const notification = {
             facultyId: faculty?._id,
             facultyName: faculty?.fullName || req.user?.name || "",
             title: "Leave request",
@@ -37,8 +42,12 @@ exports.applyLeave = async (req, res) => {
             message: `${faculty?.fullName || req.user?.name || "Faculty"} requested ${numberOfDays} day(s) of ${leaveType} leave.`,
             actorRole: req.user?.role || "faculty",
             category: "leave",
-            recipientRole: "admin"
-        });
+        };
+        await Promise.all([
+            createNotification({ ...notification, recipientRole: "hod" }),
+            createNotification({ ...notification, recipientRole: "principal" }),
+            createNotification({ ...notification, recipientRole: "admin" })
+        ]);
 
         res.status(201).json({
             success: true,
@@ -57,6 +66,9 @@ exports.applyLeave = async (req, res) => {
 exports.getMyLeaves = async (req, res) => {
     try {
         const { facultyId } = req.params;
+        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
+            return res.status(403).json({ success: false, message: "You can only view your own leave requests" });
+        }
         const leaves = await Leave.find({ faculty: facultyId })
             .populate("approvedBy", "fullName")
             .sort({ createdAt: -1 });

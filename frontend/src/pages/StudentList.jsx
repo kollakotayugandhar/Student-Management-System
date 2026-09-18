@@ -17,6 +17,8 @@ function StudentList() {
 const [students, setStudents] = useState([]);
 const [filteredStudents, setFilteredStudents] = useState([]);
 const [user, setUser] = useState(null);
+const [loading, setLoading] = useState(false);
+const [errorMessage, setErrorMessage] = useState("");
 
 const [searchName, setSearchName] = useState("");
 const [searchRoll, setSearchRoll] = useState("");
@@ -27,7 +29,7 @@ const [courseFilter, setCourseFilter] = useState("");
 const [isModalOpen, setIsModalOpen] = useState(false);
 const [selectedStudent, setSelectedStudent] = useState(null);
 
-const isAdmin = user?.role === "admin";
+const isAdmin = ["admin", "super_admin"].includes(user?.role);
 
 const [formData, setFormData] = useState({
     name: "",
@@ -52,14 +54,27 @@ const fetchStudents = async () => {
 
     try {
 
-        const response = await api.get("/students");
+        setLoading(true);
+        setErrorMessage("");
 
-        setStudents(response.data);
-        setFilteredStudents(response.data);
+        const response = await api.get("/students");
+        const records = Array.isArray(response.data)
+            ? response.data
+            : response.data?.data || response.data?.students || [];
+
+        setStudents(records);
+        setFilteredStudents(records);
 
     } catch (error) {
 
-        console.log(error);
+        console.error(error);
+        setStudents([]);
+        setFilteredStudents([]);
+        setErrorMessage(error.response?.data?.message || "Unable to load students. Please check that the backend is running and try again.");
+
+    } finally {
+
+        setLoading(false);
 
     }
 
@@ -216,6 +231,9 @@ return (
             </div>
         </div>
 
+        {loading && <p className="mb-6 rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-4 text-cyan-200">Loading students...</p>}
+        {errorMessage && <p className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-rose-200">{errorMessage}</p>}
+
         <section className="mb-8 rounded-[2rem] border border-cyan-500/10 bg-slate-900/80 p-6 shadow-2xl shadow-cyan-500/10">
             <div className="flex items-center justify-between gap-4">
                 <div>
@@ -315,6 +333,13 @@ return (
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-white/10 bg-slate-950/80 text-sm text-slate-200">
+                        {filteredStudents.length === 0 && !loading && !errorMessage && (
+                            <tr>
+                                <td colSpan="7" className="px-5 py-12 text-center text-slate-400">
+                                    No students found. Register a student or clear the filters.
+                                </td>
+                            </tr>
+                        )}
                         {filteredStudents.map((student, index) => (
                             <tr key={student._id} className="transition hover:bg-slate-900/70">
                                 <td className="px-5 py-4 font-medium text-cyan-300">{index + 1}</td>

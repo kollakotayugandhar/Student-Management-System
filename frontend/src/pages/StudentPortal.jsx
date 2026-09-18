@@ -89,6 +89,29 @@ function StudentPortal() {
                                 </div>
                             </div>
 
+                            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                                <div className="rounded-2xl border border-cyan-500/20 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Overall attendance</p><p className="mt-2 text-3xl font-bold text-cyan-300">{portalData.summary?.attendancePercentage || 0}%</p></div>
+                                <div className="rounded-2xl border border-emerald-500/20 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Present</p><p className="mt-2 text-3xl font-bold text-emerald-300">{portalData.summary?.presentCount || 0}</p></div>
+                                <div className="rounded-2xl border border-rose-500/20 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Absent</p><p className="mt-2 text-3xl font-bold text-rose-300">{portalData.summary?.absentCount || 0}</p></div>
+                                <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Total classes</p><p className="mt-2 text-3xl font-bold">{portalData.summary?.totalClasses || 0}</p></div>
+                                <div className={`rounded-2xl border p-4 ${portalData.summary?.attendanceWarning ? "border-amber-500/40 bg-amber-500/10" : "border-white/10 bg-slate-950/80"}`}><p className="text-sm text-slate-400">Attendance status</p><p className="mt-2 font-semibold">{portalData.summary?.attendanceWarning ? "Below 70%" : "On track"}</p></div>
+                            </div>
+
+                            {portalData.summary?.attendanceWarning && <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-200">Your attendance is below 70%. Please attend upcoming classes regularly.</p>}
+
+                            <div className="grid gap-6 lg:grid-cols-2">
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Subject-wise attendance</h2>
+                                    <div className="mt-4 space-y-3">
+                                        {(portalData.summary?.subjectAttendance || []).map((item) => <div key={item.subject} className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-900/80 p-3"><span>{item.subject}</span><span className="text-cyan-300">{item.presentCount}/{item.totalClasses} ({item.percentage}%)</span></div>)}
+                                    </div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Attendance history</h2>
+                                    <div className="mt-4 space-y-3">{(portalData.attendance || []).map((item) => <div key={item._id} className="flex items-center justify-between rounded-2xl border border-white/10 bg-slate-900/80 p-3"><span>{item.dateKey || new Date(item.date).toLocaleDateString()} · {item.subject}</span><span className={item.status === "Present" ? "text-emerald-300" : "text-rose-300"}>{item.status}</span></div>)}</div>
+                                </div>
+                            </div>
+
                             <div className="grid gap-6 xl:grid-cols-3">
                                 <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
                                     <h2 className="text-xl font-semibold">Attendance</h2>

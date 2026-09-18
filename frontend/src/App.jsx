@@ -210,7 +210,7 @@ function App() {
                     <Route path="/reports" element={<ProtectedRoute><ERPModules /></ProtectedRoute>} />
                     <Route path="/parent-portal" element={<ProtectedRoute><ParentPortal /></ProtectedRoute>} />
                     <Route path="/student-portal" element={<ProtectedRoute><StudentPortal /></ProtectedRoute>} />
-                    <Route path="/faculty-portal" element={<ProtectedRoute><FacultyPortal /></ProtectedRoute>} />
+                    <Route path="/faculty-portal" element={<FacultyRoute><FacultyPortal /></FacultyRoute>} />
                     <Route path="/principal-dashboard" element={<ProtectedRoute><PrincipalDashboard /></ProtectedRoute>} />
                     <Route path="/academic-management" element={<ProtectedRoute><AcademicManagement /></ProtectedRoute>} />
                     <Route path="/admission-management" element={<ProtectedRoute><AdmissionManagement /></ProtectedRoute>} />

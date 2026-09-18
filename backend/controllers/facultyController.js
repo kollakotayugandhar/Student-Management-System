@@ -3,6 +3,64 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const validators = require("../utils/validators");
 
+const ensureDemoFaculty = async () => {
+    const demoFaculty = [
+        {
+            fullName: "Anita Sharma",
+            email: "anita.sharma.demo@college.local",
+            employeeId: "FAC-DEMO-001",
+            department: "Computer Science",
+            designation: "Assistant Professor",
+            subject: "Data Structures"
+        },
+        {
+            fullName: "Rahul Verma",
+            email: "rahul.verma.demo@college.local",
+            employeeId: "FAC-DEMO-002",
+            department: "Information Technology",
+            designation: "Lecturer",
+            subject: "Database Systems"
+        },
+        {
+            fullName: "Meera Nair",
+            email: "meera.nair.demo@college.local",
+            employeeId: "FAC-DEMO-003",
+            department: "Business Administration",
+            designation: "Professor",
+            subject: "Business Management"
+        }
+    ];
+
+    for (const demo of demoFaculty) {
+        const existingFaculty = await Faculty.findOne({ employeeId: demo.employeeId });
+        if (existingFaculty) continue;
+
+        const user = await User.create({
+            name: demo.fullName,
+            email: demo.email,
+            password: await bcrypt.hash("Demo@12345", 10),
+            role: "faculty",
+            status: "active"
+        });
+
+        const faculty = await Faculty.create({
+            ...demo,
+            userId: user._id,
+            phone: "9000000000",
+            gender: "Other",
+            dateOfBirth: new Date("1990-01-01"),
+            qualification: "Master's Degree",
+            experience: 5,
+            joiningDate: new Date(),
+            facultyRole: "faculty",
+            status: "active"
+        });
+
+        user.facultyId = faculty._id;
+        await user.save();
+    }
+};
+
 // ==================== FACULTY MANAGEMENT CONTROLLER ====================
 
 // CREATE FACULTY
@@ -131,6 +189,8 @@ exports.createFaculty = async (req, res) => {
 // GET ALL FACULTY
 exports.getAllFaculty = async (req, res) => {
     try {
+        await ensureDemoFaculty();
+
         const {
             page = 1,
             limit = 10,

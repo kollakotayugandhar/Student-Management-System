@@ -46,7 +46,10 @@ exports.getAllSubjects = async (req, res) => {
         const { page = 1, limit = 10, department, semester } = req.query;
         let filter = {};
 
-        if (department) filter.department = department;
+        if (department) {
+            const escapedDepartment = String(department).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            filter.department = new RegExp(`^${escapedDepartment}$`, "i");
+        }
         if (semester) filter.semester = parseInt(semester);
 
         const skip = (page - 1) * limit;

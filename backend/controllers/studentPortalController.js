@@ -42,10 +42,19 @@ exports.getStudentPortalData = async (req, res) => {
 
         const studentSubjectIds = studentAllocations.map((allocation) => allocation.subject?._id || allocation.subject).filter(Boolean);
         const studentFacultyIds = studentAllocations.map((allocation) => allocation.faculty?._id || allocation.faculty).filter(Boolean);
+        const subjectNames = new Map();
+        studentAllocations.forEach((allocation) => {
+            const subject = allocation.subject;
+            if (!subject) return;
+            const subjectName = subject.subjectName || subject.subjectCode || String(subject._id || subject);
+            [subject._id, subject.subjectCode, subject.subjectName].filter(Boolean).forEach((key) => {
+                subjectNames.set(String(key).toLowerCase(), subjectName);
+            });
+        });
 
         const [attendance, results, fee, assignments, announcements, timetable] = await Promise.all([
-            Attendance.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10),
-            Result.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10),
+            Attendance.find({ studentId: student._id }).sort({ date: -1, createdAt: -1 }).lean(),
+            Result.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10).lean(),
             Fee.findOne({ studentId: student._id }).lean(),
             TeachingMaterial.find({
                 status: "active",
@@ -59,15 +68,22 @@ exports.getStudentPortalData = async (req, res) => {
             Timetable.find({ department: student.course || "General", semester: student.year || 1 }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10)
         ]);
 
-        const summary = buildStudentPortalSummary({ student, attendance, fee, results, assignments, announcements });
+        const normalizeSubject = (record) => {
+            const subject = String(record.subject || "General");
+            return { ...record, subject: subjectNames.get(subject.toLowerCase()) || subject };
+        };
+        const normalizedAttendance = attendance.map(normalizeSubject);
+        const normalizedResults = results.map(normalizeSubject);
+
+        const summary = buildStudentPortalSummary({ student, attendance: normalizedAttendance, fee, results: normalizedResults, assignments, announcements });
 
         res.json({
             success: true,
             data: {
                 student,
                 summary,
-                attendance,
-                results,
+                attendance: normalizedAttendance,
+                results: normalizedResults,
                 fee,
                 assignments,
                 announcements,

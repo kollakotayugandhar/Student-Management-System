@@ -18,6 +18,18 @@ const attendanceSchema = new mongoose.Schema({
         ref: "SubjectAllocation"
     },
 
+    className: {
+        type: String,
+        trim: true,
+        default: ""
+    },
+
+    section: {
+        type: String,
+        trim: true,
+        default: "A"
+    },
+
     subject: {
         type: String,
         trim: true,
@@ -60,11 +72,21 @@ const attendanceSchema = new mongoose.Schema({
     date: {
         type: Date,
         default: Date.now
+    },
+
+    dateKey: {
+        type: String,
+        trim: true,
+        index: true
     }
 
 },{timestamps:true});
 
 attendanceSchema.pre("validate", function calculateAttendance() {
+    const attendanceDate = this.date || new Date();
+    this.date = attendanceDate;
+    this.dateKey = attendanceDate.toISOString().slice(0, 10);
+
     const totalClasses = Number(this.totalClasses) || 0;
     const attendedClasses = Number(this.attendedClasses) || 0;
 
@@ -87,6 +109,7 @@ attendanceSchema.pre("validate", function calculateAttendance() {
 });
 
 attendanceSchema.index({ studentId: 1, subject: 1, date: 1 });
+attendanceSchema.index({ studentId: 1, subject: 1, dateKey: 1 }, { unique: true, sparse: true });
 attendanceSchema.index({ faculty: 1, month: 1, year: 1 });
 
 module.exports = mongoose.model("Attendance", attendanceSchema);

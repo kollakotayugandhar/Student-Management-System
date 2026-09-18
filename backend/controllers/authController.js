@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const Faculty = require("../models/Faculty");
+const Student = require("../models/Student");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { createNotification } = require("../services/notificationService");
@@ -77,7 +78,20 @@ exports.getLoginPortals = (req, res) => {
 // REGISTER
 exports.register = async (req, res) => {
     try {
-        const { name, email, password, role, adminCode } = req.body;
+        const {
+            name,
+            email,
+            password,
+            role,
+            adminCode,
+            rollNumber,
+            phone,
+            department,
+            course,
+            year,
+            semester,
+            section
+        } = req.body;
 
         const normalizedRole = String(role || "").trim().toLowerCase();
         const publicRole = ["student", "faculty", "admin"].includes(normalizedRole) ? normalizedRole : "student";
@@ -98,6 +112,56 @@ exports.register = async (req, res) => {
         const sanitizedEmail = String(email || "").trim().toLowerCase();
         if (await User.findOne({ email: sanitizedEmail })) {
             return res.status(400).json({ message: "User already exists" });
+        }
+
+        if (publicRole === "student") {
+            const normalizedRollNumber = String(rollNumber || "").trim();
+
+            if (!normalizedRollNumber || !phone || !department || !course || !year || !semester || !section) {
+                return res.status(400).json({
+                    message: "Student name, roll number, phone, department, course, year, semester, and section are required"
+                });
+            }
+
+            const existingStudent = await Student.findOne({
+                $or: [{ email: sanitizedEmail }, { rollNumber: normalizedRollNumber }]
+            });
+
+            if (existingStudent) {
+                return res.status(400).json({ message: "Student roll number or email is already registered" });
+            }
+
+            const student = await Student.create({
+                studentId: Student.generateStudentId(),
+                name,
+                email: sanitizedEmail,
+                phone,
+                rollNumber: normalizedRollNumber,
+                department,
+                course,
+                year: Number(year),
+                semester: Number(semester),
+                section: String(section).trim().toUpperCase(),
+                status: "active"
+            });
+
+            const hashedPassword = await bcrypt.hash(password, 10);
+            const user = await User.create({
+                name,
+                email: sanitizedEmail,
+                password: hashedPassword,
+                role: publicRole,
+                rollNumber: normalizedRollNumber,
+                studentId: student._id,
+                status: "active"
+            });
+
+            student.userId = user._id;
+            await student.save();
+
+            return res.status(201).json({
+                user: safeUser(user)
+            });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);

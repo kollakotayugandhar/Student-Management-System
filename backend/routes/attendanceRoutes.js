@@ -5,12 +5,16 @@ const adminOnly = require("../middleware/adminMiddleware");
 
 const {
     markAttendance,
+    getAttendanceRoster,
+    markBulkAttendance,
     getAttendance,
     getAttendanceStats
 } = require("../controllers/attendanceController");
 
 // mark attendance (any authenticated user can mark — controller trusts request)
 router.post("/", protect, markAttendance);
+router.get("/roster", protect, getAttendanceRoster);
+router.post("/bulk", protect, markBulkAttendance);
 
 // get attendance (authenticated users)
 router.get("/", protect, getAttendance);

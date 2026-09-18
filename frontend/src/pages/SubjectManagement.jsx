@@ -40,7 +40,7 @@ export default function SubjectManagement() {
         }
     };
 
-    const departments = ["Computer Science", "Electronics", "Mechanical", "Civil", "Electrical"];
+    const departments = ["Computer Science", "MCA", "Electronics", "Mechanical", "Civil", "Electrical"];
     const filteredSubjects = subjects.filter(s => 
         s.subjectName?.toLowerCase().includes(search.toLowerCase())
     );

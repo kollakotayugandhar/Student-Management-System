@@ -1,4 +1,5 @@
 const Student = require("../models/Student");
+const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
 const Result = require("../models/Result");
 const TeachingMaterial = require("../models/TeachingMaterial");
@@ -7,7 +8,126 @@ const Leave = require("../models/Leave");
 const Salary = require("../models/Salary");
 const Timetable = require("../models/Timetable");
 const SubjectAllocation = require("../models/SubjectAllocation");
+const Subject = require("../models/Subject");
 const { getFacultyAllowedStudentIds } = require("../utils/academicAccess");
+const facultyRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal"];
+
+const attendanceLookup = (studentId, subject, dateKey) => {
+    const start = new Date(`${dateKey}T00:00:00.000Z`);
+    return {
+        studentId,
+        subject,
+        $or: [
+            { dateKey },
+            { date: { $gte: start, $lt: new Date(start.getTime() + 24 * 60 * 60 * 1000) } }
+        ]
+    };
+};
+
+const departmentPattern = (department) => new RegExp(
+    `^${String(department || "General").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+    "i"
+);
+
+const ensureFacultyPortalAllocation = async (facultyRecord) => {
+    let existing = await SubjectAllocation.find({ faculty: facultyRecord._id, status: "active" })
+        .populate("subject")
+        .populate("assignedStudents", "name rollNumber course year section department")
+        .lean();
+    const departmentSubjects = await Subject.find({
+        department: departmentPattern(facultyRecord.department),
+        status: "active"
+    }).sort({ semester: 1, subjectName: 1 });
+
+    if (existing.length && departmentSubjects.length) {
+        const departmentSubjectIds = new Set(departmentSubjects.map((subject) => String(subject._id)));
+        const existingSubjectIds = new Set(existing.map((allocation) => String(allocation.subject?._id || allocation.subject)));
+        const placeholderIds = existing
+            .filter((allocation) => {
+                const subject = allocation.subject;
+                const isDepartmentPlaceholder = String(subject?.subjectName || "").trim().toLowerCase() === String(facultyRecord.department || "").trim().toLowerCase();
+                const isGeneratedPlaceholder = subject?.subjectCode?.startsWith("FAC-");
+                return (isDepartmentPlaceholder || isGeneratedPlaceholder) && !departmentSubjectIds.has(String(subject?._id));
+            })
+            .map((allocation) => allocation._id);
+
+        if (placeholderIds.length) {
+            await SubjectAllocation.updateMany({ _id: { $in: placeholderIds } }, { $set: { status: "inactive" } });
+        }
+
+        const missingSubjects = departmentSubjects.filter((subject) => !existingSubjectIds.has(String(subject._id)));
+        if (missingSubjects.length) {
+            await SubjectAllocation.insertMany(missingSubjects.map((subject) => ({
+                subject: subject._id,
+                faculty: facultyRecord._id,
+                department: facultyRecord.department || "General",
+                semester: subject.semester || 1,
+                section: "A",
+                className: existing[0].className || facultyRecord.department || "General Class",
+                assignedStudents: existing[0].assignedStudents?.map((student) => student._id || student) || [],
+                enrolledStudents: existing[0].enrolledStudents || 0,
+                academicYear: existing[0].academicYear || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+                status: "active"
+            })));
+        }
+
+        return SubjectAllocation.find({ faculty: facultyRecord._id, status: "active" })
+            .populate("subject")
+            .populate("assignedStudents", "name rollNumber course year section department")
+            .lean();
+    }
+
+    let subjects = departmentSubjects;
+
+    if (!subjects.length) {
+        const subjectName = String(facultyRecord.subject || "General Studies").trim();
+        const subjectCode = `FAC-${String(facultyRecord.employeeId || facultyRecord._id).replace(/[^A-Za-z0-9]/g, "").slice(-12).toUpperCase()}`;
+        let subject = await Subject.findOne({ subjectCode });
+        if (!subject) {
+            subject = await Subject.create({
+                subjectName,
+                subjectCode,
+                credits: 3,
+                department: facultyRecord.department || "General",
+                semester: 1,
+                category: "core",
+                status: "active"
+            });
+        }
+        subjects = [subject];
+    }
+
+    let students = await Student.find({
+        status: "active",
+        $or: [
+            { department: facultyRecord.department },
+            { course: facultyRecord.department }
+        ]
+    }).select("_id name rollNumber course year section department");
+
+    if (!students.length) {
+        students = await Student.find({ status: "active" })
+            .select("_id name rollNumber course year section department");
+    }
+
+    await SubjectAllocation.insertMany(subjects.map((subject) => ({
+        subject: subject._id,
+        faculty: facultyRecord._id,
+        department: facultyRecord.department || "General",
+        semester: subject.semester || 1,
+        section: "A",
+        className: students.length ? (facultyRecord.department || "General Class") : "All Students",
+        assignedStudents: students.map((student) => student._id),
+        enrolledStudents: students.length,
+        academicYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+        status: "active"
+    })));
+
+    return SubjectAllocation.find({ faculty: facultyRecord._id, status: "active" })
+        .populate("subject")
+        .populate("assignedStudents", "name rollNumber course year section department")
+        .lean();
+};
 
 const findFaculty = (facultyId) => {
     const query = /^[a-f\d]{24}$/i.test(String(facultyId))
@@ -28,12 +148,12 @@ exports.getFacultyDashboard = async (req, res) => {
         if (!facultyRecord) {
             return res.status(404).json({ success: false, message: "Faculty not found" });
         }
+        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyRecord._id)) {
+            return res.status(403).json({ success: false, message: "You can only access your own faculty portal" });
+        }
         const facultyId = facultyRecord._id;
 
-        const allocations = await SubjectAllocation.find({ faculty: facultyId, status: "active" })
-            .populate("subject")
-            .populate("assignedStudents", "name rollNumber course year")
-            .lean();
+        const allocations = await ensureFacultyPortalAllocation(facultyRecord);
 
         const allowedStudentIds = getFacultyAllowedStudentIds(allocations, facultyId);
 
@@ -77,25 +197,63 @@ exports.getFacultyDashboard = async (req, res) => {
 exports.markFacultyAttendance = async (req, res) => {
     try {
         const { studentId, status = "Present", subject = "General", date } = req.body;
-        const facultyId = req.params.facultyId || req.user?.facultyId;
-        if (!studentId || !facultyId) {
+        const requestedFacultyId = req.params.facultyId || req.user?.facultyId;
+        if (!studentId || !requestedFacultyId) {
             return res.status(400).json({ success: false, message: "Student and faculty are required" });
         }
 
-        const allocations = await SubjectAllocation.find({ faculty: facultyId, status: "active" }).lean();
+        const facultyRecord = await findFaculty(requestedFacultyId);
+        if (!facultyRecord) {
+            return res.status(404).json({ success: false, message: "Faculty not found" });
+        }
+        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyRecord._id)) {
+            return res.status(403).json({ success: false, message: "You can only mark attendance from your own faculty account" });
+        }
+
+        const dateKey = date ? String(date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+        const storedDate = new Date(`${dateKey}T00:00:00.000Z`);
+        const studentQuery = mongoose.Types.ObjectId.isValid(studentId)
+            ? { $or: [{ _id: studentId }, { studentId }, { rollNumber: studentId }] }
+            : { $or: [{ studentId }, { rollNumber: studentId }] };
+        const studentRecord = await Student.findOne(studentQuery);
+        if (!studentRecord) {
+            return res.status(404).json({ success: false, message: "Student not found" });
+        }
+
+        const facultyId = facultyRecord._id;
+        const allocations = await SubjectAllocation.find({ faculty: facultyId, status: "active" }).populate("subject", "subjectName subjectCode").lean();
         const allowedStudentIds = getFacultyAllowedStudentIds(allocations, facultyId);
 
-        if (!allowedStudentIds.includes(String(studentId))) {
+        if (!allowedStudentIds.includes(String(studentRecord._id))) {
             return res.status(403).json({ success: false, message: "You are not assigned to this student or subject" });
         }
 
-        const attendance = await Attendance.create({
-            studentId,
-            faculty: facultyId,
-            subject,
-            status,
-            date: date ? new Date(date) : new Date()
+        const allocation = allocations.find((item) => {
+            const name = item.subject?.subjectName || item.subject?.subjectCode || String(item.subject?._id || item.subject);
+            return String(name).toLowerCase() === String(subject).toLowerCase() && allowedStudentIds.includes(String(studentRecord._id));
         });
+        if (!allocation) {
+            return res.status(403).json({ success: false, message: "You are not assigned to this student or subject" });
+        }
+
+        const attendance = await Attendance.findOneAndUpdate(
+            attendanceLookup(studentRecord._id, subject, dateKey),
+            {
+                $set: {
+                    faculty: facultyId,
+                    allocation: allocation._id,
+                    className: allocation.className || studentRecord.course || "",
+                    section: String(allocation.section || studentRecord.section || "A").toUpperCase(),
+                    status,
+                    date: storedDate,
+                    dateKey,
+                    month: storedDate.toLocaleString("en-US", { month: "long", timeZone: "UTC" }),
+                    year: Number(dateKey.slice(0, 4))
+                },
+                $setOnInsert: { studentId: studentRecord._id, subject }
+            },
+            { new: true, upsert: true, runValidators: true }
+        );
 
         res.status(201).json({ success: true, data: attendance });
     } catch (error) {
@@ -115,20 +273,33 @@ exports.uploadMarks = async (req, res) => {
             return res.status(400).json({ success: false, message: "Student, subject, and marks are required" });
         }
 
-        const allocations = await SubjectAllocation.find({ faculty: facultyId, status: "active" }).lean();
+        const allocations = await SubjectAllocation.find({ faculty: facultyId, status: "active" })
+            .populate("subject", "subjectName subjectCode")
+            .lean();
         const allowedStudentIds = getFacultyAllowedStudentIds(allocations, facultyId);
 
         if (!allowedStudentIds.includes(String(studentId))) {
             return res.status(403).json({ success: false, message: "You are not assigned to this student or subject" });
         }
 
+        const allocation = allocations.find((item) => {
+            const subjectValue = item.subject?.subjectName || item.subject?.subjectCode || String(item.subject?._id || item.subject);
+            return String(subjectValue).toLowerCase() === String(subject).trim().toLowerCase();
+        });
+        if (!allocation) {
+            return res.status(403).json({ success: false, message: "You are not assigned to this subject" });
+        }
+
+        const subjectName = allocation.subject?.subjectName || allocation.subject?.subjectCode || String(subject).trim();
+
         const result = await Result.create({
             studentId,
             studentName,
             semester,
-            subject,
+            subject: subjectName,
             marks: Number(marks),
-            faculty: facultyId
+            faculty: facultyId,
+            allocation: allocation._id
         });
 
         res.status(201).json({ success: true, data: result });
