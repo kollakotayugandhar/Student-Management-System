@@ -14,7 +14,7 @@ const protect = async (req, res, next) => {
 
         const token = authHeader.split(" ")[1];
 
-        const jwtSecret = process.env.JWT_SECRET || "secretkey";
+        const jwtSecret = process.env.JWT_SECRET;
 
         const decoded = jwt.verify(token, jwtSecret);
 

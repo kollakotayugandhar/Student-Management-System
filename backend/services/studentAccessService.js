@@ -1,9 +1,6 @@
 const Student = require("../models/Student");
 const { STUDENT_RECORD_VIEW_ROLES, isAdminRole } = require("../utils/roles");
 
-const sameText = (a, b) =>
-    Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
-
 const resolveStudentForUser = async (user) => {
     if (!user || isAdminRole(user.role)) {
         return null;
@@ -13,9 +10,7 @@ const resolveStudentForUser = async (user) => {
         $or: [
             { _id: user.studentId },
             { userId: user.id },
-            { email: user.email?.toLowerCase() },
             { rollNumber: user.rollNumber },
-            { name: new RegExp(`^${String(user.name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }
         ].filter((condition) => Object.values(condition)[0])
     };
 
@@ -40,11 +35,8 @@ const userCanAccessStudent = async (user, studentId) => {
         return false;
     }
 
-    if (student.userId && String(student.userId) === String(user.id)) {
-        return true;
-    }
-
-    return sameText(student.email, user.email) || sameText(student.name, user.name);
+    return String(student.userId || "") === String(user.id || "") ||
+        String(student._id) === String(user.studentId || "");
 };
 
 const studentRecordFilter = async (req) => {

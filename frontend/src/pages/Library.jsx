@@ -1,19 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 
 const emptyBook = { title: "", author: "", category: "", isbn: "", availableCopies: 1 };
+const emptyIssue = { studentId: "", bookId: "", dueAt: "" };
 
 function Library() {
     const [books, setBooks] = useState([]);
+    const [students, setStudents] = useState([]);
+    const [loans, setLoans] = useState([]);
     const [form, setForm] = useState(emptyBook);
+    const [issueForm, setIssueForm] = useState(emptyIssue);
     const [search, setSearch] = useState("");
     const [showForm, setShowForm] = useState(false);
     const [message, setMessage] = useState("");
 
     const loadBooks = async () => {
         try {
-            const response = await api.get("/enterprise/books");
-            setBooks(response.data?.data || []);
+            const [bookResponse, studentResponse, loanResponse] = await Promise.all([
+                api.get("/enterprise/books"),
+                api.get("/students"),
+                api.get("/enterprise/library-loans")
+            ]);
+            setBooks(bookResponse.data?.data || []);
+            setStudents((Array.isArray(studentResponse.data) ? studentResponse.data : []).filter((student) => student.status === "active"));
+            setLoans(loanResponse.data?.data || []);
         } catch (error) {
             setMessage(error.response?.data?.message || "Unable to load library books.");
         }
@@ -46,6 +57,28 @@ function Library() {
         }
     };
 
+    const issueBook = async (event) => {
+        event.preventDefault();
+        try {
+            await api.post("/enterprise/library-loans", issueForm);
+            setIssueForm(emptyIssue);
+            setMessage("Book issued successfully.");
+            await loadBooks();
+        } catch (error) {
+            setMessage(error.response?.data?.message || "Unable to issue book.");
+        }
+    };
+
+    const returnBook = async (loanId) => {
+        try {
+            await api.patch(`/enterprise/library-loans/${loanId}/return`);
+            setMessage("Book return recorded.");
+            await loadBooks();
+        } catch (error) {
+            setMessage(error.response?.data?.message || "Unable to return book.");
+        }
+    };
+
     return (
         <main className="min-h-screen bg-slate-950 px-6 py-10 text-white">
             <div className="mx-auto max-w-7xl space-y-8">
@@ -61,10 +94,29 @@ function Library() {
                     <input type="number" min="1" name="availableCopies" value={form.availableCopies} onChange={(event) => setForm({ ...form, availableCopies: event.target.value })} placeholder="Number of copies" className="rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3" />
                     <button className="rounded-2xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950">Save book</button>
                 </form>}
+                <form onSubmit={issueBook} className="grid gap-4 rounded-3xl border border-white/10 bg-slate-900/80 p-6 md:grid-cols-4">
+                    <StudentPicker
+                        students={students}
+                        value={issueForm.studentId}
+                        onChange={(studentId) => setIssueForm({ ...issueForm, studentId })}
+                        placeholder="Search or choose a student"
+                        required
+                    />
+                    <select value={issueForm.bookId} onChange={(event) => setIssueForm({ ...issueForm, bookId: event.target.value })} required className="rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3">
+                        <option value="">Select available book</option>
+                        {books.filter((book) => Number(book.availableCopies) > 0).map((book) => <option key={book._id} value={book._id}>{book.title} ({book.availableCopies} available)</option>)}
+                    </select>
+                    <input type="date" value={issueForm.dueAt} onChange={(event) => setIssueForm({ ...issueForm, dueAt: event.target.value })} className="rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3" />
+                    <button className="rounded-2xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950">Issue book</button>
+                </form>
                 {message && <p className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-cyan-200">{message}</p>}
                 <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
                     <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search book ID, name, author, category, or ISBN" className="mb-6 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3" />
                     <div className="overflow-x-auto"><table className="w-full text-left"><thead className="border-b border-white/10 text-sm text-slate-400"><tr><th className="p-3">Book ID</th><th className="p-3">Book name</th><th className="p-3">Author</th><th className="p-3">Category</th><th className="p-3">ISBN</th><th className="p-3">Available</th><th className="p-3">Issued</th></tr></thead><tbody>{filteredBooks.map((book) => <tr key={book._id} className="border-b border-white/5"><td className="p-3 font-semibold text-emerald-300">{book.bookId || "Pending ID"}</td><td className="p-3">{book.title}</td><td className="p-3 text-slate-300">{book.author}</td><td className="p-3 text-slate-300">{book.category || "General"}</td><td className="p-3 text-slate-400">{book.isbn || "-"}</td><td className="p-3">{book.availableCopies || 0}</td><td className="p-3">{book.issuedCopies || 0}</td></tr>)}</tbody></table></div>
+                </section>
+                <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
+                    <h2 className="mb-4 text-xl font-semibold">Book issues</h2>
+                    <div className="overflow-x-auto"><table className="w-full text-left"><thead className="border-b border-white/10 text-sm text-slate-400"><tr><th className="p-3">Student</th><th className="p-3">Roll number</th><th className="p-3">Course / year / section</th><th className="p-3">Book</th><th className="p-3">Due</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead><tbody>{loans.map((loan) => <tr key={loan._id} className="border-b border-white/5"><td className="p-3">{loan.studentId?.name || "Student record unavailable"}</td><td className="p-3">{loan.studentId?.rollNumber || "-"}</td><td className="p-3">{[loan.studentId?.course, loan.studentId?.year, loan.studentId?.section].filter(Boolean).join(" / ") || "-"}</td><td className="p-3">{loan.bookId?.title || "Book unavailable"}</td><td className="p-3">{loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : "-"}</td><td className="p-3">{loan.status}</td><td className="p-3">{loan.status === "issued" && <button onClick={() => returnBook(loan._id)} className="text-cyan-300 hover:text-cyan-100">Record return</button>}</td></tr>)}</tbody></table></div>
                 </section>
             </div>
         </main>

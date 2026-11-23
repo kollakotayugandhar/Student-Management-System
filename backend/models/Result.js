@@ -4,7 +4,8 @@ const resultSchema = new mongoose.Schema({
 
     studentId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Student"
+        ref: "Student",
+        required: true
     },
 
     studentName: {

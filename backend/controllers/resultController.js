@@ -23,7 +23,7 @@ const createResult = async (req, res) => {
             facultyId
         } = req.body;
 
-        if (!studentId && !rollNumber && !studentName) {
+        if (!studentId && !rollNumber) {
             return res.status(400).json({ message: "Student ID or roll number is required" });
         }
 
@@ -33,12 +33,10 @@ const createResult = async (req, res) => {
 
         const student = studentId
             ? await Student.findById(studentId)
-            : rollNumber
-                ? await Student.findOne({ rollNumber: String(rollNumber).trim() })
-                : null;
+            : await Student.findOne({ rollNumber: String(rollNumber).trim() });
 
-        if ((studentId || rollNumber) && !student) {
-            return res.status(404).json({ message: "Student with this roll number was not found" });
+        if (!student) {
+            return res.status(404).json({ message: "Registered student was not found" });
         }
         const resolvedFacultyId = facultyId || req.user?.facultyId;
         const faculty = resolvedFacultyId ? await Faculty.findById(resolvedFacultyId) : null;
@@ -56,8 +54,8 @@ const createResult = async (req, res) => {
 
         const result = await Result.create({
             studentId: student?._id,
-            studentName: student?.name || studentName,
-            rollNumber: student?.rollNumber || rollNumber,
+            studentName: student.name,
+            rollNumber: student.rollNumber,
             semester,
             branch,
             subject,
@@ -67,18 +65,19 @@ const createResult = async (req, res) => {
 
         await createNotification({
             studentId: student?._id,
-            studentName: student?.name || studentName,
+            studentName: student.name,
             facultyId: faculty?._id,
             facultyName: faculty?.fullName || req.user?.name || "",
             title: "Marks submitted",
             activityType: "Marks Submission",
-            message: `${faculty?.fullName || req.user?.name || "Faculty"} submitted ${subject} marks for ${student?.name || studentName}.`,
+            message: `${faculty?.fullName || req.user?.name || "Faculty"} submitted ${subject} marks for ${student.name}.`,
             actorRole: req.user?.role || "system",
             category: "marks",
             recipientRole: "admin"
         });
 
-        res.json(result);
+        await result.populate("studentId", "name rollNumber course year semester section department");
+        res.status(201).json(result);
 
     } catch (error) {
 
@@ -97,33 +96,38 @@ const getResults = async (req, res) => {
     const userRole = req.user?.role;
 
     if (studentId) filter.studentId = studentId;
-    if (facultyId) filter.faculty = facultyId;
     if (subject) filter.subject = subject;
     if (semester) filter.semester = semester;
 
-    if (userRole && !["super_admin", "admin", "principal"].includes(userRole) && !req.query.studentId && !req.query.facultyId) {
-        if (isFacultyAccessRole(userRole)) {
-            const facultyIdFromUser = req.user.facultyId || facultyId;
-            if (!facultyIdFromUser) {
-                return res.status(403).json({ message: "Faculty identity not found" });
-            }
-            const allowedStudentIds = getFacultyAllowedStudentIds(
-                await SubjectAllocation.find({ faculty: facultyIdFromUser, status: "active" }).lean(),
-                facultyIdFromUser
-            );
-            filter.faculty = facultyIdFromUser;
-            filter.studentId = { $in: allowedStudentIds.length ? allowedStudentIds : [null] };
-        } else {
-            const student = await resolveStudentForUser(req.user);
-            if (!student) {
-                return res.status(403).json({ message: "Student profile not found" });
-            }
-            filter.studentId = student._id;
+    if (userRole === "student") {
+        const student = await resolveStudentForUser(req.user);
+        if (!student) {
+            return res.status(403).json({ message: "Student profile not found" });
         }
+        filter.studentId = student._id;
+    } else if (isFacultyAccessRole(userRole)) {
+        if (facultyId && String(facultyId) !== String(req.user.facultyId)) {
+            return res.status(403).json({ message: "You can only view your own faculty results" });
+        }
+        const facultyIdFromUser = req.user.facultyId;
+        if (!facultyIdFromUser) {
+            return res.status(403).json({ message: "Faculty identity not found" });
+        }
+        const allowedStudentIds = getFacultyAllowedStudentIds(
+            await SubjectAllocation.find({ faculty: facultyIdFromUser, status: "active" }).lean(),
+            facultyIdFromUser
+        );
+        if (studentId && !allowedStudentIds.includes(String(studentId))) {
+            return res.status(403).json({ message: "You are not assigned to this student" });
+        }
+        filter.faculty = facultyIdFromUser;
+        filter.studentId = studentId || { $in: allowedStudentIds.length ? allowedStudentIds : [null] };
+    } else if (facultyId) {
+        filter.faculty = facultyId;
     }
 
     const results = await Result.find(filter)
-        .populate("studentId", "name rollNumber course year")
+        .populate("studentId", "name rollNumber course year semester section department")
         .populate("faculty", "fullName employeeId department")
         .sort({ createdAt: -1 });
 

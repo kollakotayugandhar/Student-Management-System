@@ -1,12 +1,20 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 import { useCollegeBranding } from "../context/BrandingContext";
 
 function ParentPortal() {
     const [studentId, setStudentId] = useState("");
+    const [students, setStudents] = useState([]);
     const [portalData, setPortalData] = useState(null);
     const [loading, setLoading] = useState(false);
     const { branding, logoSrc } = useCollegeBranding();
+
+    useEffect(() => {
+        api.get("/students")
+            .then((response) => setStudents((Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active")))
+            .catch((error) => console.error(error));
+    }, []);
 
     const handleFetch = async () => {
         if (!studentId) return;
@@ -40,7 +48,13 @@ function ParentPortal() {
 
                 <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">
                     <div className="flex flex-col gap-4 md:flex-row">
-                        <input value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="Enter student ID" className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none" />
+                        <StudentPicker
+                            students={students}
+                            value={studentId}
+                            onChange={setStudentId}
+                            placeholder="Search or choose a student"
+                            className="flex-1"
+                        />
                         <button onClick={handleFetch} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load portal</button>
                     </div>
 

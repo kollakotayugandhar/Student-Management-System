@@ -59,7 +59,10 @@ function Register() {
                 localStorage.setItem("user", JSON.stringify(response.data.user));
             }
 
-            alert("Registration successful");
+            const rollDetails = payload.role === "student" && response.data?.user?.rollNumber
+                ? ` Roll Number: ${response.data.user.rollNumber}`
+                : "";
+            alert(`Registration successful.${rollDetails}`);
             navigate("/login");
         } catch (error) {
             const message = error.response?.data?.message || error.message || "Registration failed";
@@ -72,7 +75,7 @@ function Register() {
     const renderStudentFields = () => (
         <div className="grid gap-4 md:grid-cols-2">
             <input name="name" value={form.name} onChange={handleChange} placeholder="Name" className={fieldClass} required />
-            <input name="rollNumber" value={form.rollNumber} onChange={handleChange} placeholder="Roll Number" className={fieldClass} required />
+            <input name="rollNumber" value={form.rollNumber} onChange={handleChange} placeholder="Roll Number (leave blank to generate)" className={fieldClass} />
             <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" className={`${fieldClass} md:col-span-2`} required />
             <input name="phone" value={form.phone} onChange={handleChange} placeholder="Phone" className={fieldClass} required />
             <input name="department" value={form.department} onChange={handleChange} placeholder="Department" className={fieldClass} required />

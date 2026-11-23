@@ -8,8 +8,12 @@ function AddStudent() {
         name: "",
         rollNumber: "",
         email: "",
+        phone: "",
         course: "",
+        department: "",
         year: "",
+        semester: "",
+        section: "A",
         photo: "",
         feesTotal: 0,
         feesPaid: 0
@@ -51,14 +55,19 @@ function AddStudent() {
 
             console.log(response.data);
 
-            alert("Student Added Successfully");
+            const loginAccount = response.data.loginAccount;
+            alert(`Student Added Successfully. Roll Number: ${response.data.rollNumber}. Login: ${loginAccount?.email || response.data.email}. Temporary password: ${loginAccount?.defaultPassword || "not provided"}. The student must change this password after login.`);
 
             setStudent({
                 name: "",
                 rollNumber: "",
                 email: "",
+                phone: "",
                 course: "",
+                department: "",
                 year: "",
+                semester: "",
+                section: "A",
                 photo: "",
                 feesTotal: 0,
                 feesPaid: 0
@@ -106,8 +115,11 @@ function AddStudent() {
                             name: "",
                             rollNumber: "",
                             email: "",
+                            department: "",
                             course: "",
                             year: "",
+                            semester: "",
+                            section: "A",
                             phone: "",
                             address: "",
                             photo: "",
@@ -139,11 +151,10 @@ function AddStudent() {
                         <input
                             type="text"
                             name="rollNumber"
-                            placeholder="Roll Number"
+                            placeholder="Roll Number (leave blank to generate)"
                             value={student.rollNumber}
                             onChange={handleChange}
                             className="w-full rounded-3xl border border-slate-700 bg-slate-950/90 px-4 py-4 text-sm text-white outline-none transition focus:border-cyan-400"
-                            required
                         />
                     </div>
 
@@ -182,6 +193,15 @@ function AddStudent() {
                             <option value="2">2nd Year</option>
                             <option value="3">3rd Year</option>
                             <option value="4">4th Year</option>
+                        </select>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <input type="text" name="department" placeholder="Department" value={student.department} onChange={handleChange} className="w-full rounded-3xl border border-slate-700 bg-slate-950/90 px-4 py-4 text-sm text-white outline-none transition focus:border-cyan-400" required />
+                        <input type="text" name="section" placeholder="Section" value={student.section} onChange={handleChange} className="w-full rounded-3xl border border-slate-700 bg-slate-950/90 px-4 py-4 text-sm text-white outline-none transition focus:border-cyan-400" required />
+                        <select name="semester" value={student.semester} onChange={handleChange} className="w-full rounded-3xl border border-slate-700 bg-slate-950/90 px-4 py-4 text-sm text-white outline-none transition focus:border-cyan-400" required>
+                            <option value="" disabled>Select Semester</option>
+                            {[1, 2, 3, 4, 5, 6, 7, 8].map((semester) => <option key={semester} value={semester}>{semester}</option>)}
                         </select>
                     </div>
 

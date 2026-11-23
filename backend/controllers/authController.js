@@ -4,6 +4,8 @@ const Student = require("../models/Student");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { createNotification } = require("../services/notificationService");
+const { syncStudentToAllocations } = require("../services/studentEnrollmentService");
+const { generateUniqueRollNumber } = require("../services/studentIdentityService");
 const {
     FACULTY_ROLES,
     LOGIN_PORTALS,
@@ -11,7 +13,7 @@ const {
     getPortalForRole
 } = require("../utils/roles");
 
-const jwtSecret = process.env.JWT_SECRET || "secretkey";
+const jwtSecret = process.env.JWT_SECRET;
 
 const safeUser = (user) => ({
     _id: user._id,
@@ -103,8 +105,8 @@ exports.register = async (req, res) => {
         }
 
         if (publicRole === "admin") {
-            const adminSecret = process.env.ADMIN_SECRET || "admin123";
-            if (String(adminCode || "") !== adminSecret) {
+            const adminSecret = process.env.ADMIN_SECRET;
+            if (!adminSecret || String(adminCode || "") !== adminSecret) {
                 return res.status(401).json({ message: "Invalid admin registration code" });
             }
         }
@@ -115,9 +117,9 @@ exports.register = async (req, res) => {
         }
 
         if (publicRole === "student") {
-            const normalizedRollNumber = String(rollNumber || "").trim();
+            const normalizedRollNumber = String(rollNumber || "").trim() || await generateUniqueRollNumber();
 
-            if (!normalizedRollNumber || !phone || !department || !course || !year || !semester || !section) {
+            if (!phone || !department || !course || !year || !semester || !section) {
                 return res.status(400).json({
                     message: "Student name, roll number, phone, department, course, year, semester, and section are required"
                 });
@@ -158,6 +160,7 @@ exports.register = async (req, res) => {
 
             student.userId = user._id;
             await student.save();
+            await syncStudentToAllocations(student);
 
             return res.status(201).json({
                 user: safeUser(user)
@@ -262,7 +265,7 @@ exports.login = async (req, res) => {
             faculty = await Faculty.findByIdAndUpdate(
                 user.facultyId,
                 { isOnline: true, lastLoginAt: new Date() },
-                { new: true }
+                { returnDocument: "after" }
             );
         }
 
@@ -356,7 +359,7 @@ exports.logout = async (req, res) => {
         const user = await User.findByIdAndUpdate(
             req.user.id,
             { isOnline: false },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         let faculty = null;
@@ -364,7 +367,7 @@ exports.logout = async (req, res) => {
             faculty = await Faculty.findByIdAndUpdate(
                 user.facultyId,
                 { isOnline: false, lastLogoutAt: new Date() },
-                { new: true }
+                { returnDocument: "after" }
             );
         }
 

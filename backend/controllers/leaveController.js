@@ -1,5 +1,6 @@
 const Leave = require("../models/Leave");
 const Faculty = require("../models/Faculty");
+const Student = require("../models/Student");
 const { createNotification } = require("../services/notificationService");
 const facultyRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "principal"];
 
@@ -7,12 +8,13 @@ const facultyRoles = ["faculty", "language_teacher", "lab_assistant", "hod", "pr
 exports.applyLeave = async (req, res) => {
     try {
         const { facultyId, leaveType, startDate, endDate, reason } = req.body;
+        const isStudent = req.user?.role === "student";
 
-        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
+        if (!isStudent && facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
             return res.status(403).json({ success: false, message: "You can only request leave for your own faculty account" });
         }
 
-        if (!facultyId || !leaveType || !startDate || !endDate || !reason) {
+        if ((!isStudent && !facultyId) || !leaveType || !startDate || !endDate || !reason) {
             return res.status(400).json({
                 success: false,
                 message: "All required fields must be provided"
@@ -23,8 +25,20 @@ exports.applyLeave = async (req, res) => {
         const end = new Date(endDate);
         const numberOfDays = (end - start) / (1000 * 60 * 60 * 24) + 1;
 
+        if (Number.isNaN(numberOfDays) || numberOfDays <= 0) {
+            return res.status(400).json({ success: false, message: "End date must be on or after start date" });
+        }
+
+        const student = isStudent
+            ? await Student.findOne({ _id: req.user.studentId, status: "active" })
+            : null;
+        if (isStudent && !student) {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+
         const leave = await Leave.create({
-            faculty: facultyId,
+            faculty: isStudent ? undefined : facultyId,
+            studentId: student?._id,
             leaveType,
             startDate: start,
             endDate: end,
@@ -33,13 +47,15 @@ exports.applyLeave = async (req, res) => {
             status: "pending"
         });
 
-        const faculty = await Faculty.findById(facultyId);
+        const faculty = isStudent ? null : await Faculty.findById(facultyId);
         const notification = {
+            studentId: student?._id,
+            studentName: student?.name,
             facultyId: faculty?._id,
-            facultyName: faculty?.fullName || req.user?.name || "",
+            facultyName: faculty?.fullName || (!isStudent ? req.user?.name : "") || "",
             title: "Leave request",
             activityType: "Leave Request",
-            message: `${faculty?.fullName || req.user?.name || "Faculty"} requested ${numberOfDays} day(s) of ${leaveType} leave.`,
+            message: `${student?.name || faculty?.fullName || req.user?.name || "User"} requested ${numberOfDays} day(s) of ${leaveType} leave.`,
             actorRole: req.user?.role || "faculty",
             category: "leave",
         };
@@ -66,11 +82,16 @@ exports.applyLeave = async (req, res) => {
 exports.getMyLeaves = async (req, res) => {
     try {
         const { facultyId } = req.params;
-        if (facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
+        const isStudent = req.user?.role === "student";
+        if (isStudent && !req.user.studentId) {
+            return res.status(404).json({ success: false, message: "Student profile not found" });
+        }
+        if (!isStudent && facultyRoles.includes(req.user?.role) && String(req.user.facultyId) !== String(facultyId)) {
             return res.status(403).json({ success: false, message: "You can only view your own leave requests" });
         }
-        const leaves = await Leave.find({ faculty: facultyId })
+        const leaves = await Leave.find(isStudent ? { studentId: req.user.studentId } : { faculty: facultyId })
             .populate("approvedBy", "fullName")
+            .populate("studentId", "name rollNumber course year section")
             .sort({ createdAt: -1 });
 
         res.json({
@@ -90,6 +111,7 @@ exports.getPendingLeaves = async (req, res) => {
     try {
         const leaves = await Leave.find({ status: "pending" })
             .populate("faculty", "fullName employeeId department")
+            .populate("studentId", "name rollNumber course year section department")
             .sort({ createdAt: -1 });
 
         res.json({
@@ -119,8 +141,9 @@ exports.approveLeave = async (req, res) => {
                 approvalRemarks: remarks,
                 notificationSent: true
             },
-            { new: true }
+            { returnDocument: "after" }
         ).populate("faculty", "fullName employeeId");
+        await leave?.populate("studentId", "name rollNumber");
 
         if (!leave) {
             return res.status(404).json({
@@ -130,6 +153,8 @@ exports.approveLeave = async (req, res) => {
         }
 
         await createNotification({
+            studentId: leave.studentId?._id,
+            studentName: leave.studentId?.name,
             facultyId: leave.faculty?._id,
             facultyName: leave.faculty?.fullName || "",
             title: "Leave approved",
@@ -137,7 +162,7 @@ exports.approveLeave = async (req, res) => {
             message: `Leave request approved. ${remarks || ""}`.trim(),
             actorRole: req.user?.role || "hod",
             category: "leave",
-            recipientRole: "faculty"
+            recipientRole: leave.studentId ? "student" : "faculty"
         });
 
         res.json({
@@ -167,8 +192,9 @@ exports.rejectLeave = async (req, res) => {
                 approvalRemarks: remarks,
                 notificationSent: true
             },
-            { new: true }
+            { returnDocument: "after" }
         ).populate("faculty", "fullName employeeId");
+        await leave?.populate("studentId", "name rollNumber");
 
         if (!leave) {
             return res.status(404).json({
@@ -178,6 +204,8 @@ exports.rejectLeave = async (req, res) => {
         }
 
         await createNotification({
+            studentId: leave.studentId?._id,
+            studentName: leave.studentId?.name,
             facultyId: leave.faculty?._id,
             facultyName: leave.faculty?.fullName || "",
             title: "Leave rejected",
@@ -185,7 +213,7 @@ exports.rejectLeave = async (req, res) => {
             message: `Leave request rejected. ${remarks || ""}`.trim(),
             actorRole: req.user?.role || "hod",
             category: "leave",
-            recipientRole: "faculty"
+            recipientRole: leave.studentId ? "student" : "faculty"
         });
 
         res.json({

@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const protect = require("../middleware/authMiddleware");
 const adminOnly = require("../middleware/adminMiddleware");
+const allowRoles = require("../middleware/roleMiddleware");
 
 const {
     markAttendance,
@@ -11,10 +12,11 @@ const {
     getAttendanceStats
 } = require("../controllers/attendanceController");
 
-// mark attendance (any authenticated user can mark — controller trusts request)
-router.post("/", protect, markAttendance);
-router.get("/roster", protect, getAttendanceRoster);
-router.post("/bulk", protect, markBulkAttendance);
+const attendanceStaff = allowRoles("super_admin", "admin", "principal", "hod", "faculty", "language_teacher", "lab_assistant");
+
+router.post("/", protect, attendanceStaff, markAttendance);
+router.get("/roster", protect, attendanceStaff, getAttendanceRoster);
+router.post("/bulk", protect, attendanceStaff, markBulkAttendance);
 
 // get attendance (authenticated users)
 router.get("/", protect, getAttendance);

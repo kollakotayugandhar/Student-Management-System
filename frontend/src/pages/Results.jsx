@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 
 const branchCourses = {
     "Computer Science": ["Java", "Computer Networks", "Python", "HTML", "Operating System", "Software Engineering", "Artificial Intelligence", "Database Management Systems", "Data Structures", "Web Development", "Cloud Computing", "Cyber Security"],
@@ -14,7 +15,8 @@ const branches = Object.keys(branchCourses);
 
 function Results() {
 
-const [rollNumber, setRollNumber] = useState("");
+const [studentId, setStudentId] = useState("");
+const [students, setStudents] = useState([]);
 const [marks, setMarks] = useState("");
 const [branch, setBranch] = useState(branches[0]);
 const [subject, setSubject] = useState(branchCourses[branches[0]][0]);
@@ -31,6 +33,9 @@ const [results, setResults] = useState([]);
 
 useEffect(() => {
     fetchResults();
+    api.get("/students")
+        .then((response) => setStudents((Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active")))
+        .catch((error) => console.error(error));
     try {
         const raw = localStorage.getItem("user");
         setUser(raw ? JSON.parse(raw) : null);
@@ -77,14 +82,14 @@ const submitResult = async (e) => {
 
         try {
             await api.post("/results", {
-                rollNumber,
+                studentId,
                 subject,
                 branch,
                 marks: Number(marks),
                 grade
             });
 
-            setRollNumber("");
+            setStudentId("");
             setMarks("");
 
             fetchResults();
@@ -111,15 +116,13 @@ return (
                 className="space-y-4 mb-10 bg-white/10 p-6 rounded-xl"
             >
 
-                <input
-                    type="text"
-                    placeholder="Student Roll Number"
-                    value={rollNumber}
-                    onChange={(e) =>
-                        setRollNumber(e.target.value)
-                    }
-                    className="w-full p-3 rounded bg-slate-900"
+                <StudentPicker
+                    students={students}
+                    value={studentId}
+                    onChange={setStudentId}
+                    placeholder="Search or choose a registered student"
                     required
+                    className="w-full"
                 />
 
                 <div className="grid gap-4 md:grid-cols-2">
@@ -195,7 +198,7 @@ return (
 
             <tbody>
 
-                {(isAdmin ? results : results.filter(r => user && user.name && r.studentName && r.studentName.toLowerCase().includes(user.name.toLowerCase())))
+                {results
                     .map((item) => (
 
                     <tr
@@ -203,13 +206,9 @@ return (
                         className="border-b border-white/10"
                     >
 
-                        <td className="p-3">
-                            {item.rollNumber || item.studentId?.rollNumber || "-"}
-                        </td>
+                        <td className="p-3">{item.studentId?.name || item.studentName || "-"}<br /><span className="text-sm text-slate-400">{item.studentId?.rollNumber || item.rollNumber || "-"}</span></td>
 
-                        <td className="p-3">
-                            {item.branch || "General"} / {item.subject || "General"}
-                        </td>
+                        <td className="p-3">{item.studentId?.course || item.branch || "General"} / Year {item.studentId?.year || item.semester || "-"} / Section {item.studentId?.section || "-"}<br /><span className="text-sm text-slate-400">{item.subject || "General"}</span></td>
 
                         <td className="p-3">
                             {item.marks}

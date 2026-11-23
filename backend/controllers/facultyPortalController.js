@@ -252,7 +252,7 @@ exports.markFacultyAttendance = async (req, res) => {
                 },
                 $setOnInsert: { studentId: studentRecord._id, subject }
             },
-            { new: true, upsert: true, runValidators: true }
+            { returnDocument: "after", upsert: true, runValidators: true }
         );
 
         res.status(201).json({ success: true, data: attendance });
@@ -268,7 +268,7 @@ exports.uploadMarks = async (req, res) => {
             return res.status(400).json({ success: false, message: "Faculty ID is required" });
         }
 
-        const { studentId, studentName, semester, subject, marks } = req.body;
+        const { studentId, semester, subject, marks } = req.body;
         if (!studentId || !subject || marks === undefined) {
             return res.status(400).json({ success: false, message: "Student, subject, and marks are required" });
         }
@@ -282,6 +282,11 @@ exports.uploadMarks = async (req, res) => {
             return res.status(403).json({ success: false, message: "You are not assigned to this student or subject" });
         }
 
+        const student = await Student.findOne({ _id: studentId, status: "active" });
+        if (!student) {
+            return res.status(404).json({ success: false, message: "Active student not found" });
+        }
+
         const allocation = allocations.find((item) => {
             const subjectValue = item.subject?.subjectName || item.subject?.subjectCode || String(item.subject?._id || item.subject);
             return String(subjectValue).toLowerCase() === String(subject).trim().toLowerCase();
@@ -293,15 +298,18 @@ exports.uploadMarks = async (req, res) => {
         const subjectName = allocation.subject?.subjectName || allocation.subject?.subjectCode || String(subject).trim();
 
         const result = await Result.create({
-            studentId,
-            studentName,
-            semester,
+            studentId: student._id,
+            studentName: student.name,
+            rollNumber: student.rollNumber,
+            branch: student.department || student.course,
+            semester: String(student.semester || semester || student.year),
             subject: subjectName,
             marks: Number(marks),
             faculty: facultyId,
             allocation: allocation._id
         });
 
+        await result.populate("studentId", "name rollNumber course year semester section department");
         res.status(201).json({ success: true, data: result });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

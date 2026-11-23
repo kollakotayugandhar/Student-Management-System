@@ -6,6 +6,8 @@ const Fee = require("../models/Fee");
 const Result = require("../models/Result");
 const Subject = require("../models/Subject");
 const TeachingMaterial = require("../models/TeachingMaterial");
+const LibraryLoan = require("../models/LibraryLoan");
+const TransportAssignment = require("../models/TransportAssignment");
 const ActivityLog = require("../models/ActivityLog");
 const Notification = require("../models/Notification");
 const { buildReportSummary } = require("../utils/erpHelpers");
@@ -64,15 +66,27 @@ exports.getAssignments = async (req, res) => {
 
 exports.getLibraryStatus = async (req, res) => {
     try {
-        const students = await Student.find({ status: "active" }).select("name rollNumber library hostelStatus").lean();
+        const loans = await LibraryLoan.find({
+            status: "issued",
+            ...(req.user?.role === "student" ? { studentId: req.user.studentId } : {})
+        })
+            .populate("studentId", "name rollNumber course year section hostelStatus")
+            .populate("bookId", "bookId title author")
+            .sort({ dueAt: 1 })
+            .lean();
 
-        const data = students.map((student) => ({
-            studentName: student.name,
-            rollNumber: student.rollNumber,
-            hostelStatus: student.hostelStatus || "Day Scholar",
-            booksIssued: student.library?.booksIssued || 1,
-            dueDate: student.library?.dueDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-            status: student.library?.status || "Active"
+        const data = loans.map((loan) => ({
+            _id: loan._id,
+            studentId: loan.studentId,
+            studentName: loan.studentId?.name || "Student record unavailable",
+            rollNumber: loan.studentId?.rollNumber || "-",
+            course: loan.studentId?.course || "-",
+            year: loan.studentId?.year || "-",
+            section: loan.studentId?.section || "-",
+            book: loan.bookId,
+            hostelStatus: loan.studentId?.hostelStatus || "Not assigned",
+            dueDate: loan.dueAt,
+            status: loan.status
         }));
 
         res.json({ success: true, data });
@@ -92,8 +106,14 @@ exports.getHostelStatus = async (req, res) => {
 
 exports.getTransportStatus = async (req, res) => {
     try {
-        const students = await Student.find({ status: "active" }).select("name rollNumber busTransport").lean();
-        res.json({ success: true, data: students });
+        const assignments = await TransportAssignment.find({
+            status: "active",
+            ...(req.user?.role === "student" ? { studentId: req.user.studentId } : {})
+        })
+            .populate("studentId", "name rollNumber course year section department")
+            .populate("vehicleId", "vehicleNumber driverName route capacity")
+            .lean();
+        res.json({ success: true, data: assignments });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }

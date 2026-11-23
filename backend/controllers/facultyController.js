@@ -308,7 +308,7 @@ exports.updateFaculty = async (req, res) => {
         const faculty = await Faculty.findByIdAndUpdate(
             id,
             updateData,
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!faculty) {
@@ -342,7 +342,7 @@ exports.deleteFaculty = async (req, res) => {
         const faculty = await Faculty.findByIdAndUpdate(
             id,
             { status: "inactive" },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!faculty) {

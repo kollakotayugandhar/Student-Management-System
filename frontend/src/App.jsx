@@ -250,7 +250,7 @@ function App() {
 
                     {/* Faculty Leave */}
                     <Route path="/leave-management" element={<FacultyRoute><LeaveManagement /></FacultyRoute>} />
-                    <Route path="/apply-leave" element={<FacultyRoute><ApplyLeave /></FacultyRoute>} />
+                    <Route path="/apply-leave" element={<ProtectedRoute><ApplyLeave /></ProtectedRoute>} />
 
                     {/* Faculty Salary */}
                     <Route path="/salary-management" element={<FacultyRoute><SalaryManagement /></FacultyRoute>} />

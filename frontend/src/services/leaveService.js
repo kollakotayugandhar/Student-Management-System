@@ -2,7 +2,15 @@ import api from "../api/axios";
 
 // Apply Leave
 export const applyLeave = (leaveData) => {
-    return api.post("/leave/apply", leaveData);
+    const isStudent = (() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null")?.role === "student";
+        } catch {
+            return false;
+        }
+    })();
+    const endpoint = isStudent ? "/leave/student/apply" : "/leave/apply";
+    return api.post(endpoint, leaveData);
 };
 
 // Get Leave History

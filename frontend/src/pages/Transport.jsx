@@ -1,55 +1,17 @@
-import React, { useState } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
+import SearchablePicker from "../components/SearchablePicker";
 
 const Transport = () => {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
 
-  const [buses, setBuses] = useState([
-    {
-      id: 1,
-      busNo: "AP39AB1023",
-      busName: "College Express",
-      driver: "Ramesh Kumar",
-      phone: "9876543210",
-      route: "Palasa → Tekkali",
-      pickup: "Palasa Bus Stand",
-      destination: "AITAM College",
-      seats: 52,
-      available: 8,
-      fee: 1200,
-      status: "Active",
-    },
-    {
-      id: 2,
-      busNo: "AP39CD1122",
-      busName: "Student Rider",
-      driver: "Suresh Naidu",
-      phone: "9848012345",
-      route: "Srikakulam → Tekkali",
-      pickup: "Srikakulam RTC",
-      destination: "AITAM College",
-      seats: 50,
-      available: 10,
-      fee: 1800,
-      status: "Active",
-    },
-    {
-      id: 3,
-      busNo: "AP39EF4589",
-      busName: "Green Line",
-      driver: "Prasad Rao",
-      phone: "9988776655",
-      route: "Ichapuram → Tekkali",
-      pickup: "Ichapuram",
-      destination: "AITAM College",
-      seats: 45,
-      available: 5,
-      fee: 1600,
-      status: "Maintenance",
-    },
-  ]);
+  const [buses, setBuses] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [assignmentForm, setAssignmentForm] = useState({ studentId: "", vehicleId: "", pickupPoint: "" });
+  const [message, setMessage] = useState("");
 
   const [newBus, setNewBus] = useState({
     busNo: "",
@@ -66,14 +28,43 @@ const Transport = () => {
   });
 
   useEffect(() => {
-    api.get("/enterprise/vehicles")
-      .then(({ data }) => {
+    const defaultRoutes = [
+      { vehicleNumber: "PALASA-TEKKALI", route: "Palasa-Tekkali" },
+      { vehicleNumber: "PALASA-SRIKAKULAM", route: "Palasa-Srikakulam" },
+      { vehicleNumber: "PALASA-MANDASA", route: "Palasa-Mandasa" },
+      { vehicleNumber: "PALASA-SOMPETA", route: "Palasa-Sompeta" },
+      { vehicleNumber: "PALASA-ICCHAPURAM", route: "Palasa-Ichchapuram" }
+    ];
+
+    const loadTransport = async () => {
+      try {
+        const vehicleResponse = await api.get("/enterprise/vehicles");
+        const existingVehicles = vehicleResponse.data?.data || [];
+        const existingRoutes = new Set(existingVehicles.map((vehicle) => String(vehicle.route || "").toLowerCase()));
+
+        await Promise.all(defaultRoutes
+          .filter((routeItem) => !existingRoutes.has(routeItem.route.toLowerCase()))
+          .map((routeItem) => api.post("/enterprise/vehicles", {
+            vehicleNumber: routeItem.vehicleNumber,
+            driverName: "To be assigned",
+            driverPhone: "-",
+            route: routeItem.route,
+            capacity: 40,
+            occupied: 0,
+            status: "active"
+          })));
+
+        const [{ data }, studentResponse, assignmentResponse] = await Promise.all([
+          api.get("/enterprise/vehicles"),
+          api.get("/students"),
+          api.get("/enterprise/transport/assignments")
+        ]);
         const vehicles = (data?.data || []).map((vehicle) => ({
           id: vehicle._id,
           busNo: vehicle.vehicleNumber,
           busName: vehicle.vehicleNumber,
           driver: vehicle.driverName,
-          phone: "-",
+          phone: vehicle.driverPhone || "-",
           route: vehicle.route,
           pickup: "Assigned route",
           destination: "College",
@@ -82,10 +73,47 @@ const Transport = () => {
           fee: 0,
           status: vehicle.status === "active" ? "Active" : "Inactive"
         }));
-        if (vehicles.length) setBuses(vehicles);
-      })
-      .catch((error) => console.error(error));
+        setBuses(vehicles);
+        const studentRecords = Array.isArray(studentResponse.data) ? studentResponse.data : [];
+        setStudents(studentRecords.filter((student) => student.status === "active"));
+        setAssignments(assignmentResponse.data?.data || []);
+      } catch (error) {
+        console.error(error);
+      }
+    };
+
+    loadTransport();
   }, []);
+
+  const assignStudent = async (event) => {
+    event.preventDefault();
+    try {
+      await api.post("/enterprise/transport/assignments", assignmentForm);
+      setAssignmentForm({ studentId: "", vehicleId: "", pickupPoint: "" });
+      const [vehicleResponse, assignmentResponse] = await Promise.all([
+        api.get("/enterprise/vehicles"),
+        api.get("/enterprise/transport/assignments")
+      ]);
+      setBuses((vehicleResponse.data?.data || []).map((vehicle) => ({
+        id: vehicle._id,
+        busNo: vehicle.vehicleNumber,
+        busName: vehicle.vehicleNumber,
+        driver: vehicle.driverName,
+        phone: vehicle.driverPhone || "-",
+        route: vehicle.route,
+        pickup: "Assigned route",
+        destination: "College",
+        seats: vehicle.capacity,
+        available: Math.max(0, Number(vehicle.capacity || 0) - Number(vehicle.occupied || 0)),
+        fee: 0,
+        status: vehicle.status === "active" ? "Active" : "Inactive"
+      })));
+      setAssignments(assignmentResponse.data?.data || []);
+      setMessage("Student transport assigned.");
+    } catch (error) {
+      setMessage(error.response?.data?.message || "Unable to assign transport.");
+    }
+  };
 
   const handleChange = (e) => {
     setNewBus({
@@ -99,6 +127,7 @@ const Transport = () => {
       const response = await api.post("/enterprise/vehicles", {
         vehicleNumber: newBus.busNo,
         driverName: newBus.driver,
+        driverPhone: newBus.phone,
         route: newBus.route,
         capacity: Number(newBus.seats || 40),
         occupied: Math.max(0, Number(newBus.seats || 40) - Number(newBus.available || 0)),
@@ -111,7 +140,7 @@ const Transport = () => {
         busNo: vehicle?.vehicleNumber || newBus.busNo,
         busName: vehicle?.vehicleNumber || newBus.busNo,
         driver: vehicle?.driverName || newBus.driver,
-        phone: newBus.phone,
+        phone: vehicle?.driverPhone || newBus.phone,
         route: vehicle?.route || newBus.route,
         pickup: newBus.pickup,
         destination: newBus.destination,
@@ -342,6 +371,33 @@ const Transport = () => {
         </div>
 
       )}
+
+      <section className="space-y-4 rounded-3xl border border-white/10 bg-slate-900/80 p-6">
+        <h3 className="text-xl font-semibold text-cyan-200">Assign student transport</h3>
+        <form onSubmit={assignStudent} className="grid gap-3 md:grid-cols-4">
+          <StudentPicker
+            students={students}
+            value={assignmentForm.studentId}
+            onChange={(studentId) => setAssignmentForm({ ...assignmentForm, studentId })}
+            placeholder="Search or choose a student"
+            required
+          />
+          <SearchablePicker
+            items={buses.filter((bus) => bus.status === "Active")}
+            value={assignmentForm.vehicleId}
+            onChange={(vehicleId) => setAssignmentForm({ ...assignmentForm, vehicleId })}
+            getId={(bus) => bus.id}
+            getLabel={(bus) => `${bus.busNo || "Bus"} | ${bus.route || "-"}`}
+            getSearchText={(bus) => `${bus.busNo || ""} ${bus.route || ""} ${bus.driverName || ""}`}
+            placeholder="Search or choose a bus"
+            required
+          />
+          <input value={assignmentForm.pickupPoint} onChange={(event) => setAssignmentForm({ ...assignmentForm, pickupPoint: event.target.value })} placeholder="Pickup point" className="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3" />
+          <button className="rounded-xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950">Assign vehicle</button>
+        </form>
+        {message && <p className="text-sm text-cyan-200">{message}</p>}
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-white/10 text-cyan-200"><tr><th className="p-3">Student</th><th className="p-3">Roll</th><th className="p-3">Course / year / section</th><th className="p-3">Vehicle</th><th className="p-3">Route</th><th className="p-3">Pickup</th></tr></thead><tbody>{assignments.map((assignment) => <tr key={assignment._id} className="border-b border-white/5"><td className="p-3">{assignment.studentId?.name || "Student record unavailable"}</td><td className="p-3">{assignment.studentId?.rollNumber || "-"}</td><td className="p-3">{[assignment.studentId?.course, assignment.studentId?.year, assignment.studentId?.section].filter(Boolean).join(" / ") || "-"}</td><td className="p-3">{assignment.vehicleId?.vehicleNumber || "-"}</td><td className="p-3">{assignment.vehicleId?.route || "-"}</td><td className="p-3">{assignment.pickupPoint || "-"}</td></tr>)}</tbody></table></div>
+      </section>
 
       <input
         className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-white outline-none focus:border-cyan-400"

@@ -4,8 +4,15 @@ import leaveService from '../services/leaveService';
 import { FaArrowLeft } from 'react-icons/fa';
 
 export default function ApplyLeave() {
+    const [user] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('user') || 'null');
+        } catch {
+            return null;
+        }
+    });
     const [formData, setFormData] = useState({
-        facultyId: JSON.parse(localStorage.getItem('user') || '{}').facultyId || '',
+        facultyId: user?.facultyId || '',
         leaveType: 'casual',
         startDate: '',
         endDate: '',
@@ -24,7 +31,7 @@ export default function ApplyLeave() {
             setLoading(true);
             await leaveService.applyLeave(formData);
             alert('Leave request submitted successfully!');
-            navigate('/leave-management');
+            navigate(user?.role === 'student' ? '/student-portal' : '/leave-management');
         } catch (err) {
             alert('Error applying leave: ' + err.response?.data?.message);
         } finally {

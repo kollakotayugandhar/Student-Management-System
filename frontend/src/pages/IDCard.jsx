@@ -1,55 +1,35 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import api from "../api/axios";
 import { useCollegeBranding } from "../context/BrandingContext";
-
-const students = [
-    {
-        id: 1,
-        name: "Rahul Sharma",
-        rollNumber: "MCA101",
-        course: "MCA",
-        year: "1st Year",
-        branch: "Computer Science",
-        photo: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80",
-        validUntil: "May 2027",
-    },
-    {
-        id: 2,
-        name: "Sneha Patel",
-        rollNumber: "BCA204",
-        course: "BCA",
-        year: "2nd Year",
-        branch: "Information Technology",
-        photo: "https://images.unsplash.com/photo-1502685104226-ee32379fefbe?auto=format&fit=crop&w=200&q=80",
-        validUntil: "May 2027",
-    },
-    {
-        id: 3,
-        name: "Amit Kumar",
-        rollNumber: "MBA308",
-        course: "MBA",
-        year: "3rd Year",
-        branch: "Business Management",
-        photo: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80",
-        validUntil: "May 2027",
-    },
-];
 
 function IDCard() {
     const { branding, logoSrc } = useCollegeBranding();
-    const [selectedId, setSelectedId] = useState(students[0].id);
+    const [students, setStudents] = useState([]);
+    const [selectedId, setSelectedId] = useState("");
     const [search, setSearch] = useState("");
+    const [error, setError] = useState("");
+
+    useEffect(() => {
+        api.get("/students")
+            .then((response) => {
+                const records = (Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active");
+                setStudents(records);
+                setSelectedId(records[0]?._id || "");
+            })
+            .catch((requestError) => setError(requestError.response?.data?.message || "Unable to load student profiles."));
+    }, []);
 
     const selectedStudent = useMemo(
-        () => students.find((student) => student.id === selectedId) || students[0],
+        () => students.find((student) => student._id === selectedId) || null,
         [selectedId]
     );
 
     const visibleStudents = useMemo(
         () =>
             students.filter((student) =>
-                student.name.toLowerCase().includes(search.toLowerCase()) ||
-                student.rollNumber.toLowerCase().includes(search.toLowerCase()) ||
-                student.course.toLowerCase().includes(search.toLowerCase())
+                String(student.name || "").toLowerCase().includes(search.toLowerCase()) ||
+                String(student.rollNumber || "").toLowerCase().includes(search.toLowerCase()) ||
+                String(student.course || "").toLowerCase().includes(search.toLowerCase())
             ),
         [search]
     );
@@ -70,6 +50,7 @@ function IDCard() {
                         </p>
                     </div>
 
+                    {error && <p className="rounded-xl bg-rose-500/10 p-4 text-rose-200">{error}</p>}
                     <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-5">
                         <input
                             value={search}
@@ -82,30 +63,30 @@ function IDCard() {
                     <div className="grid gap-4">
                         {visibleStudents.map((student) => (
                             <button
-                                key={student.id}
-                                onClick={() => setSelectedId(student.id)}
+                                key={student._id}
+                                onClick={() => setSelectedId(student._id)}
                                 className={`group flex items-center gap-4 rounded-3xl border p-4 text-left transition ${
-                                    student.id === selectedId
+                                    student._id === selectedId
                                         ? "border-cyan-400 bg-cyan-500/10"
                                         : "border-white/10 bg-slate-950/80 hover:border-cyan-400 hover:bg-slate-900/90"
                                 }`}
                             >
                                 <img
-                                    src={student.photo}
+                                    src={student.photo || `https://api.dicebear.com/6.x/initials/svg?seed=${encodeURIComponent(student.name || student.rollNumber || "Student")}`}
                                     alt={student.name}
                                     className="h-16 w-16 rounded-full object-cover ring-2 ring-white/10"
                                 />
                                 <div>
                                     <p className="text-lg font-semibold text-white">{student.name}</p>
                                     <p className="text-sm text-slate-400">{student.rollNumber}</p>
-                                    <p className="mt-1 text-sm text-slate-400">{student.course} • {student.year}</p>
+                                    <p className="mt-1 text-sm text-slate-400">{student.course} • Year {student.year} • Section {student.section}</p>
                                 </div>
                             </button>
                         ))}
                     </div>
                 </section>
 
-                <section className="print:id-card rounded-3xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl shadow-slate-950/30">
+                {selectedStudent ? <section className="print:id-card rounded-3xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl shadow-slate-950/30">
                     <div className="rounded-[2rem] border border-white/10 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-6 shadow-2xl shadow-slate-950/40 print:bg-white print:text-slate-950">
                         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-6 text-white print:text-slate-950">
                             <div className="flex items-center gap-4">
@@ -119,7 +100,7 @@ function IDCard() {
                             </div>
                             <div className="inline-flex flex-col items-end gap-1 rounded-3xl bg-white/5 px-4 py-2 text-right text-sm text-slate-300 print:bg-transparent print:text-slate-950">
                                 <span>Valid Until</span>
-                                <span className="font-semibold text-cyan-300 print:text-slate-950">{selectedStudent.validUntil}</span>
+                                <span className="font-semibold text-cyan-300 print:text-slate-950">{new Date(new Date().getFullYear() + 1, 4, 31).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
                             </div>
                         </div>
 
@@ -128,14 +109,14 @@ function IDCard() {
                                 <div className="rounded-3xl bg-slate-950/80 p-5 shadow-inner shadow-slate-950/20">
                                     <div className="flex items-center gap-4">
                                         <img
-                                            src={selectedStudent.photo}
+                                            src={selectedStudent.photo || `https://api.dicebear.com/6.x/initials/svg?seed=${encodeURIComponent(selectedStudent.name || selectedStudent.rollNumber || "Student")}`}
                                             alt={selectedStudent.name}
                                             className="h-28 w-28 rounded-3xl object-cover ring-4 ring-cyan-400/20"
                                         />
                                         <div>
                                             <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Student Name</p>
                                             <p className="mt-2 text-2xl font-semibold text-white">{selectedStudent.name}</p>
-                                            <p className="mt-2 text-sm text-slate-300">{selectedStudent.branch}</p>
+                                            <p className="mt-2 text-sm text-slate-300">{selectedStudent.department}</p>
                                         </div>
                                     </div>
                                 </div>
@@ -196,7 +177,7 @@ function IDCard() {
                             Save as PDF
                         </button>
                     </div>
-                </section>
+                </section> : <section className="flex min-h-64 items-center justify-center rounded-3xl border border-white/10 bg-slate-900/90 p-8 text-slate-400">No active student records available.</section>}
             </div>
         </div>
     );

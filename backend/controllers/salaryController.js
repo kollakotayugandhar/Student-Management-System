@@ -180,7 +180,7 @@ exports.markAsPaid = async (req, res) => {
                 bankTransferId,
                 updatedBy: req.user.id
             },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!salary) {

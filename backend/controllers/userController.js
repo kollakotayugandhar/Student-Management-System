@@ -5,8 +5,10 @@ const Faculty = require("../models/Faculty");
 const Student = require("../models/Student");
 const { createNotification } = require("../services/notificationService");
 const { FACULTY_ROLES, getPortalForRole } = require("../utils/roles");
+const { syncStudentToAllocations } = require("../services/studentEnrollmentService");
+const { generateUniqueRollNumber } = require("../services/studentIdentityService");
 
-const jwtSecret = process.env.JWT_SECRET || "secretkey";
+const jwtSecret = process.env.JWT_SECRET;
 
 const normalizePublicRole = (role) => {
     const normalized = String(role || "").trim().toLowerCase();
@@ -47,6 +49,9 @@ const registerPublicUser = async (payload) => {
 
     const sanitizedEmail = String(payload.email || "").trim().toLowerCase();
     const password = String(payload.password || "");
+    const rollNumber = role === "student"
+        ? String(payload.rollNumber || "").trim() || await generateUniqueRollNumber()
+        : "";
 
     if (!payload.name || !sanitizedEmail || !password) {
         throw new Error("Name, email, and password are required");
@@ -57,8 +62,8 @@ const registerPublicUser = async (payload) => {
     }
 
     if (role === "admin") {
-        const adminSecret = process.env.ADMIN_SECRET || "admin123";
-        if (String(payload.adminCode || "") !== adminSecret) {
+        const adminSecret = process.env.ADMIN_SECRET;
+        if (!adminSecret || String(payload.adminCode || "") !== adminSecret) {
             throw new Error("Invalid admin registration code");
         }
     }
@@ -66,7 +71,7 @@ const registerPublicUser = async (payload) => {
     const existingUser = await User.findOne({
         $or: [
             { email: sanitizedEmail },
-            ...(role === "student" ? [{ rollNumber: String(payload.rollNumber || "").trim() }] : [])
+            ...(role === "student" ? [{ rollNumber }] : [])
         ].filter((condition) => condition && Object.values(condition)[0])
     });
 
@@ -75,7 +80,6 @@ const registerPublicUser = async (payload) => {
     }
 
     if (role === "student") {
-        const rollNumber = String(payload.rollNumber || "").trim();
         const existingStudent = await Student.findOne({
             $or: [
                 { rollNumber },
@@ -127,8 +131,8 @@ const registerPublicUser = async (payload) => {
         });
 
         student.userId = user._id;
-        student.password = "Student@123";
         await student.save();
+        await syncStudentToAllocations(student);
 
         return {
             user,
@@ -328,7 +332,7 @@ const loginUser = async (req, res) => {
             faculty = await Faculty.findByIdAndUpdate(
                 user.facultyId,
                 { isOnline: true, lastLoginAt: new Date() },
-                { new: true }
+                { returnDocument: "after" }
             );
         }
 

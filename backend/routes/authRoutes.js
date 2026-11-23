@@ -4,16 +4,16 @@ const router = express.Router();
 
 const {
     getLoginPortals,
-    register,
     login,
     logout,
     changePassword
 } = require("../controllers/authController");
+const { registerUser } = require("../controllers/userController");
 const protect = require("../middleware/authMiddleware");
 
 router.get("/portals", getLoginPortals);
 
-router.post("/register", register);
+router.post("/register", registerUser);
 
 router.post("/login", login);
 router.post("/login/:portal", login);

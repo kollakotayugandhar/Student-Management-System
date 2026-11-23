@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
+process.env.JWT_SECRET = "test-only-signing-secret-for-college-erp";
+process.env.ADMIN_SECRET = "test-only-admin-registration-secret";
+
 const { registerUser } = require("../controllers/userController");
 
 const state = {
@@ -13,6 +16,10 @@ const createMockDb = () => {
   const User = require("../models/User");
   const Student = require("../models/Student");
   const Faculty = require("../models/Faculty");
+  const SubjectAllocation = require("../models/SubjectAllocation");
+
+  SubjectAllocation.find = async () => [];
+  SubjectAllocation.updateMany = async () => ({ matchedCount: 0, modifiedCount: 0 });
 
   User.findOne = async (query) => {
     const email = query?.email;
@@ -114,6 +121,31 @@ test("student registration generates a unique non-null studentId before insert",
   }
 });
 
+test("student registration generates a roll number and links the account to the central profile", async () => {
+  createMockDb();
+
+  const req = { body: { role: "student", name: "Jordan Lee", email: "jordan@example.com", password: "Secret123", phone: "9999999998", department: "CSE", course: "B.Tech", year: 2, semester: 3, section: "B" } };
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(data) {
+      this.body = data;
+      return this;
+    }
+  };
+
+  await registerUser(req, res);
+
+  assert.equal(res.statusCode, 201);
+  assert.match(state.students.at(-1).rollNumber, /^ROLL-/);
+  assert.equal(String(state.students.at(-1).userId), String(state.users.at(-1)._id));
+  assert.equal(String(state.users.at(-1).studentId), String(state.students.at(-1)._id));
+});
+
 test("student, faculty, and admin public registration all succeed with proper roles", async () => {
   createMockDb();
 
@@ -132,7 +164,7 @@ test("student, faculty, and admin public registration all succeed with proper ro
 
   const studentReq = { body: { role: "student", name: "Alice", email: "alice@example.com", password: "Secret123", rollNumber: "STU1001", phone: "9999999999", department: "CSE", course: "B.Tech", year: 2, semester: 3, section: "A" } };
   const facultyReq = { body: { role: "faculty", name: "Dr. Smith", email: "smith@example.com", password: "Secret123", phone: "8888888888", department: "CSE", facultyId: "FAC-1001", designation: "Assistant Professor" } };
-  const adminReq = { body: { role: "admin", name: "Admin User", email: "admin@example.com", password: "Secret123", adminCode: "admin123", phone: "7777777777" } };
+  const adminReq = { body: { role: "admin", name: "Admin User", email: "admin@example.com", password: "Secret123", adminCode: process.env.ADMIN_SECRET, phone: "7777777777" } };
 
   const studentRes = makeRes();
   const facultyRes = makeRes();

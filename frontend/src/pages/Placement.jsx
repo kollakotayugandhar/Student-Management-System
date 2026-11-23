@@ -1,40 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { FaBriefcase, FaGraduationCap, FaSearch, FaChartLine } from "react-icons/fa";
-
-const initialPlacements = [
-    {
-        id: 1,
-        student: "Arjun",
-        company: "Infosys",
-        package: 5.0,
-        role: "Software Engineer",
-        status: "Placed",
-        date: "2026-05-01",
-    },
-    {
-        id: 2,
-        student: "Rahul",
-        company: "TCS",
-        package: 4.5,
-        role: "System Engineer",
-        status: "Placed",
-        date: "2026-04-18",
-    },
-    {
-        id: 3,
-        student: "Sneha",
-        company: "Wipro",
-        package: 4.2,
-        role: "Developer",
-        status: "Offer Received",
-        date: "2026-05-10",
-    },
-];
+import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 
 function Placement() {
-    const [placements, setPlacements] = useState(initialPlacements);
+    const [placements, setPlacements] = useState([]);
+    const [students, setStudents] = useState([]);
     const [formData, setFormData] = useState({
-        student: "",
+        studentId: "",
         company: "",
         role: "",
         package: "",
@@ -44,12 +17,13 @@ function Placement() {
     const [search, setSearch] = useState("");
     const [filterStatus, setFilterStatus] = useState("");
     const [user, setUser] = useState(null);
-    const isAdmin = user?.role === "admin";
+    const isAdmin = ["admin", "super_admin", "principal"].includes(user?.role);
 
     const filteredPlacements = useMemo(() => {
         return placements.filter((placement) => {
             const matchesSearch =
-                placement.student.toLowerCase().includes(search.toLowerCase()) ||
+                String(placement.studentId?.name || "").toLowerCase().includes(search.toLowerCase()) ||
+                String(placement.studentId?.rollNumber || "").toLowerCase().includes(search.toLowerCase()) ||
                 placement.company.toLowerCase().includes(search.toLowerCase()) ||
                 placement.role.toLowerCase().includes(search.toLowerCase());
             const matchesStatus = filterStatus ? placement.status === filterStatus : true;
@@ -61,15 +35,21 @@ function Placement() {
         const placedCount = placements.filter((item) => item.status === "Placed").length;
         const pendingCount = placements.filter((item) => item.status !== "Placed").length;
         const averagePackage = placements.length
-            ? placements.reduce((sum, item) => sum + item.package, 0) / placements.length
+            ? placements.reduce((sum, item) => sum + Number(item.package || 0), 0) / placements.length
             : 0;
         const highestPackage = placements.length
-            ? Math.max(...placements.map((item) => item.package))
+            ? Math.max(...placements.map((item) => Number(item.package || 0)))
             : 0;
         return { placedCount, pendingCount, averagePackage, highestPackage };
     }, [placements]);
 
     useEffect(() => {
+        api.get("/enterprise/placements/outcomes")
+            .then((response) => setPlacements(response.data?.data || []))
+            .catch((error) => console.error(error));
+        api.get("/students")
+            .then((response) => setStudents((Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active")))
+            .catch((error) => console.error(error));
         try {
             const raw = localStorage.getItem("user");
             setUser(raw ? JSON.parse(raw) : null);
@@ -83,11 +63,10 @@ function Placement() {
         setFormData((prev) => ({ ...prev, [name]: value }));
     };
 
-    const handleAddPlacement = (e) => {
+    const handleAddPlacement = async (e) => {
         e.preventDefault();
         const newPlacement = {
-            id: Date.now(),
-            student: formData.student.trim(),
+            studentId: formData.studentId,
             company: formData.company.trim(),
             role: formData.role.trim() || "Associate",
             package: Number(formData.package) || 0,
@@ -95,13 +74,19 @@ function Placement() {
             date: formData.date,
         };
 
-        if (!newPlacement.student || !newPlacement.company || !newPlacement.package || !newPlacement.date) {
-            alert("Please fill in student name, company, package, and date.");
+        if (!newPlacement.studentId || !newPlacement.company || !newPlacement.package || !newPlacement.date) {
+            alert("Please select a student and complete the placement details.");
             return;
         }
 
-        setPlacements((prev) => [newPlacement, ...prev]);
-        setFormData({ student: "", company: "", role: "", package: "", status: "Placed", date: "" });
+        try {
+            await api.post("/enterprise/placements/outcomes", newPlacement);
+            const response = await api.get("/enterprise/placements/outcomes");
+            setPlacements(response.data?.data || []);
+            setFormData({ studentId: "", company: "", role: "", package: "", status: "Placed", date: "" });
+        } catch (error) {
+            alert(error.response?.data?.message || "Unable to save placement outcome.");
+        }
     };
 
     return (
@@ -180,11 +165,11 @@ function Placement() {
                                 </thead>
                                 <tbody>
                                     {filteredPlacements.map((placement) => (
-                                        <tr key={placement.id} className="border-b border-slate-700 hover:bg-slate-950/70 transition-colors">
-                                            <td className="px-4 py-4 font-medium text-white">{placement.student}</td>
+                                        <tr key={placement._id} className="border-b border-slate-700 hover:bg-slate-950/70 transition-colors">
+                                            <td className="px-4 py-4 font-medium text-white">{placement.studentId?.name || "Student record unavailable"}<br /><span className="text-xs text-slate-400">{placement.studentId?.rollNumber || "-"} · {placement.studentId?.course || "-"} · Year {placement.studentId?.year || "-"} · Section {placement.studentId?.section || "-"}</span></td>
                                             <td className="px-4 py-4">{placement.company}</td>
                                             <td className="px-4 py-4">{placement.role}</td>
-                                            <td className="px-4 py-4 text-cyan-300">{placement.package.toFixed(2)} LPA</td>
+                                            <td className="px-4 py-4 text-cyan-300">{Number(placement.package || 0).toFixed(2)} LPA</td>
                                             <td className="px-4 py-4">
                                                 <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${placement.status === "Placed" ? "bg-emerald-500/20 text-emerald-200" : "bg-amber-500/20 text-amber-200"}`}>
                                                     {placement.status}
@@ -204,12 +189,11 @@ function Placement() {
 
                         {isAdmin ? (
                             <form onSubmit={handleAddPlacement} className="mt-6 space-y-4">
-                                <input
-                                    name="student"
-                                    value={formData.student}
-                                    onChange={handleChange}
-                                    placeholder="Student name"
-                                    className="w-full rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none"
+                                <StudentPicker
+                                    students={students}
+                                    value={formData.studentId}
+                                    onChange={(studentId) => setFormData((current) => ({ ...current, studentId }))}
+                                    placeholder="Search or choose a registered student"
                                     required
                                 />
                                 <input

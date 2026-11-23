@@ -4,8 +4,12 @@ const leaveSchema = new mongoose.Schema(
     {
         faculty: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "Faculty",
-            required: true
+            ref: "Faculty"
+        },
+
+        studentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Student"
         },
 
         leaveType: {
@@ -61,6 +65,13 @@ const leaveSchema = new mongoose.Schema(
 );
 
 leaveSchema.index({ faculty: 1, startDate: 1 });
+leaveSchema.index({ studentId: 1, startDate: 1 });
 leaveSchema.index({ status: 1 });
+
+leaveSchema.pre("validate", function requireRequester() {
+    if (!this.faculty && !this.studentId) {
+        this.invalidate("faculty", "A faculty or student requester is required");
+    }
+});
 
 module.exports = mongoose.model("Leave", leaveSchema);

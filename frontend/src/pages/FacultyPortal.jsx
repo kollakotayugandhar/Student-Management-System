@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -14,7 +15,7 @@ function FacultyPortal() {
     const [departmentSubjects, setDepartmentSubjects] = useState([]);
     const [subjectsLoaded, setSubjectsLoaded] = useState(false);
     const [form, setForm] = useState({ studentId: "", subject: "", status: "Present", date: today() });
-    const [marksForm, setMarksForm] = useState({ studentId: "", studentName: "", semester: "", subject: "", marks: "" });
+    const [marksForm, setMarksForm] = useState({ studentId: "", semester: "", subject: "", marks: "" });
     const [assignmentForm, setAssignmentForm] = useState({ title: "", description: "", dueDate: "", department: "", semester: "" });
     const [noteForm, setNoteForm] = useState({ title: "", description: "", department: "", semester: "" });
     const [examForm, setExamForm] = useState({ title: "", subject: "", examDate: "", totalMarks: "100" });
@@ -132,7 +133,7 @@ function FacultyPortal() {
         event.preventDefault();
         try {
             await api.post(`/faculty-portal/${facultyId}/marks`, marksForm);
-            setMarksForm({ studentId: "", studentName: "", semester: "", subject: "", marks: "" });
+            setMarksForm({ studentId: "", semester: "", subject: "", marks: "" });
             showToast("Marks uploaded successfully.");
             await loadDashboard();
         } catch (error) {
@@ -258,10 +259,13 @@ function FacultyPortal() {
                                 <form onSubmit={handleAttendanceSubmit} className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
                                     <h2 className="text-xl font-semibold">Mark attendance</h2>
                                     <div className="mt-4 space-y-3">
-                                        <select value={form.studentId} onChange={(e) => setForm({ ...form, studentId: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
-                                            <option value="">Choose assigned student</option>
-                                            {(dashboard.students || []).map((student) => <option key={student._id} value={student._id}>{student.name} - {student.rollNumber}</option>)}
-                                        </select>
+                                        <StudentPicker
+                                            students={dashboard.students || []}
+                                            value={form.studentId}
+                                            onChange={(studentId) => setForm({ ...form, studentId })}
+                                            placeholder="Search or choose an assigned student"
+                                            required
+                                        />
                                         <select value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
                                             <option value="">Choose assigned subject</option>
                                             {subjectOptions.map((subject) => <option key={subject.id} value={subject.name}>{subject.name}</option>)}
@@ -279,9 +283,16 @@ function FacultyPortal() {
                                 <form onSubmit={handleMarksSubmit} className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
                                     <h2 className="text-xl font-semibold">Upload marks</h2>
                                     <div className="mt-4 space-y-3">
-                                        <input value={marksForm.studentId} onChange={(e) => setMarksForm({ ...marksForm, studentId: e.target.value })} placeholder="Student ID" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
-                                        <input value={marksForm.studentName} onChange={(e) => setMarksForm({ ...marksForm, studentName: e.target.value })} placeholder="Student Name" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
-                                        <input value={marksForm.semester} onChange={(e) => setMarksForm({ ...marksForm, semester: e.target.value })} placeholder="Semester" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
+                                        <StudentPicker
+                                            students={dashboard.students || []}
+                                            value={marksForm.studentId}
+                                            onChange={(studentId) => {
+                                                const selectedStudent = (dashboard.students || []).find((student) => student._id === studentId);
+                                                setMarksForm({ ...marksForm, studentId, semester: selectedStudent?.semester || selectedStudent?.year || "" });
+                                            }}
+                                            placeholder="Search or choose an assigned student"
+                                            required
+                                        />
                                         <select value={marksForm.subject} onChange={(e) => setMarksForm({ ...marksForm, subject: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
                                             <option value="">Choose assigned subject</option>
                                             {subjectOptions.map((subject) => <option key={subject.id} value={subject.name}>{subject.name}</option>)}

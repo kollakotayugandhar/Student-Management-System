@@ -141,7 +141,7 @@ const markAttendance = async (req, res) => {
                     subject
                 }
             },
-            { new: true, upsert: true, runValidators: true }
+            { returnDocument: "after", upsert: true, runValidators: true }
         );
 
         await createNotification({
@@ -238,7 +238,7 @@ const markBulkAttendance = async (req, res) => {
                     },
                     $setOnInsert: { studentId: student._id, subject }
                 },
-                { new: true, upsert: true, runValidators: true }
+                { returnDocument: "after", upsert: true, runValidators: true }
             );
             saved.push(attendance);
         }

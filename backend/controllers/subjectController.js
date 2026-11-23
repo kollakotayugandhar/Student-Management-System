@@ -1,5 +1,6 @@
 const Subject = require("../models/Subject");
 const SubjectAllocation = require("../models/SubjectAllocation");
+const { syncAllocationToStudents } = require("../services/studentEnrollmentService");
 
 // CREATE SUBJECT
 exports.createSubject = async (req, res) => {
@@ -100,7 +101,7 @@ exports.getSubjectById = async (req, res) => {
 // UPDATE SUBJECT
 exports.updateSubject = async (req, res) => {
     try {
-        const subject = await Subject.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const subject = await Subject.findByIdAndUpdate(req.params.id, req.body, { returnDocument: "after" });
 
         if (!subject) {
             return res.status(404).json({
@@ -237,6 +238,8 @@ exports.assignSubjectToClass = async (req, res) => {
             .populate("subject")
             .populate("faculty", "fullName employeeId designation");
 
+        await syncAllocationToStudents(allocation);
+
         res.json({
             success: true,
             message: "Subject assigned to class successfully",
@@ -268,7 +271,7 @@ exports.assignSubjectToStudents = async (req, res) => {
                 assignedStudents: studentIds,
                 enrolledStudents: studentIds.length
             },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         )
             .populate("subject")
             .populate("faculty", "fullName employeeId designation")

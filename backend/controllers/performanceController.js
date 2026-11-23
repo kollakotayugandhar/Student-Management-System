@@ -68,7 +68,7 @@ exports.updatePerformance = async (req, res) => {
         const performance = await FacultyPerformance.findByIdAndUpdate(
             id,
             req.body,
-            { new: true }
+            { returnDocument: "after" }
         ).populate("faculty", "fullName employeeId department");
 
         if (!performance) {

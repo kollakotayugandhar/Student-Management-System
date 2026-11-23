@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../api/axios";
 
 function StudentPortal() {
@@ -15,11 +16,11 @@ function StudentPortal() {
         return localStorage.getItem("studentPortalId") || "";
     });
     const [portalData, setPortalData] = useState(null);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(isStudent && studentId));
+    const [submissionMessage, setSubmissionMessage] = useState("");
 
     const loadPortal = async () => {
         if (!studentId) return;
-        setLoading(true);
         try {
             const res = await api.get(`/student-portal/${studentId}`);
             setPortalData(res.data?.data || null);
@@ -32,14 +33,37 @@ function StudentPortal() {
     };
 
     useEffect(() => {
-        if (isStudent && studentId) {
-            loadPortal();
-        }
+        if (!isStudent || !studentId) return undefined;
+        let cancelled = false;
+        api.get(`/student-portal/${studentId}`)
+            .then((res) => {
+                if (!cancelled) setPortalData(res.data?.data || null);
+            })
+            .catch((error) => {
+                console.error(error);
+                if (!cancelled) setPortalData(null);
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [isStudent, studentId]);
 
     const handleSubmit = async () => {
         localStorage.setItem("studentPortalId", studentId);
+        setLoading(true);
         await loadPortal();
+    };
+
+    const submitAssignment = async (assignmentId) => {
+        try {
+            await api.post(`/student-portal/${studentId}/assignments`, { assignmentId });
+            setSubmissionMessage("Assignment submitted.");
+        } catch (error) {
+            setSubmissionMessage(error.response?.data?.message || "Unable to submit assignment.");
+        }
     };
 
     return (
@@ -98,6 +122,7 @@ function StudentPortal() {
                             </div>
 
                             {portalData.summary?.attendanceWarning && <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-200">Your attendance is below 70%. Please attend upcoming classes regularly.</p>}
+                            {submissionMessage && <p className="rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-3 text-cyan-200">{submissionMessage}</p>}
 
                             <div className="grid gap-6 lg:grid-cols-2">
                                 <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
@@ -140,9 +165,29 @@ function StudentPortal() {
                                             <div key={item._id} className="rounded-2xl border border-amber-500/20 bg-slate-900/80 p-3">
                                                 <p>{item.title}</p>
                                                 <p className="mt-1 text-sm text-slate-400">Due: {item.dueDate ? new Date(item.dueDate).toLocaleDateString() : "N/A"}</p>
+                                                {isStudent && <button onClick={() => submitAssignment(item._id)} className="mt-3 rounded-xl bg-amber-400 px-3 py-2 text-sm font-semibold text-slate-950">Submit assignment</button>}
                                             </div>
                                         ))}
                                     </div>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-4">
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Transport</h2>
+                                    {portalData.transport?.vehicleId ? <div className="mt-4 space-y-2 text-slate-300"><p>{portalData.transport.vehicleId.vehicleNumber}</p><p>{portalData.transport.vehicleId.route}</p><p>Driver: {portalData.transport.vehicleId.driverName}</p></div> : <p className="mt-4 text-slate-400">No vehicle assigned</p>}
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Library</h2>
+                                    <div className="mt-4 space-y-3">{(portalData.libraryLoans || []).map((loan) => <div key={loan._id} className="rounded-xl border border-white/10 bg-slate-900/80 p-3"><p>{loan.bookId?.title || "Book"}</p><p className="mt-1 text-sm text-slate-400">Due {loan.dueAt ? new Date(loan.dueAt).toLocaleDateString() : "-"}</p></div>)}{!portalData.libraryLoans?.length && <p className="text-slate-400">No books currently issued</p>}</div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <h2 className="text-xl font-semibold">Timetable</h2>
+                                    <div className="mt-4 space-y-3">{(portalData.timetable || []).map((item) => <div key={item._id} className="rounded-xl border border-white/10 bg-slate-900/80 p-3"><p>{item.dayOfWeek} · {item.startTime}-{item.endTime}</p><p className="mt-1 text-sm text-slate-400">{item.classroom}</p></div>)}{!portalData.timetable?.length && <p className="text-slate-400">No classes scheduled</p>}</div>
+                                </div>
+                                <div className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
+                                    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">Leave requests</h2>{isStudent && <Link to="/apply-leave" className="text-sm font-semibold text-cyan-300 hover:text-cyan-100">Apply</Link>}</div>
+                                    <div className="mt-4 space-y-3">{(portalData.leaves || []).slice(0, 5).map((leave) => <div key={leave._id} className="rounded-xl border border-white/10 bg-slate-900/80 p-3"><p>{leave.leaveType} · {leave.status}</p><p className="mt-1 text-sm text-slate-400">{new Date(leave.startDate).toLocaleDateString()} – {new Date(leave.endDate).toLocaleDateString()}</p></div>)}{!portalData.leaves?.length && <p className="text-slate-400">No leave requests</p>}</div>
                                 </div>
                             </div>
                         </div>

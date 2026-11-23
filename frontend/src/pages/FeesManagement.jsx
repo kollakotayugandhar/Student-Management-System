@@ -22,6 +22,7 @@ import {
     YAxis
 } from "recharts";
 import api from "../api/axios";
+import StudentPicker from "../components/StudentPicker";
 import { useCollegeBranding } from "../context/BrandingContext";
 
 const emptyAssignForm = {
@@ -410,18 +411,12 @@ function FeesManagement() {
                                 </div>
 
                                 <div className="mt-6 space-y-4">
-                                    <select
+                                    <StudentPicker
+                                        students={students}
                                         value={assignForm.studentId}
-                                        onChange={(event) => handleStudentSelect(event.target.value)}
-                                        className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white outline-none transition focus:border-cyan-400"
-                                    >
-                                        <option value="">Select student</option>
-                                        {students.map((student) => (
-                                            <option key={student._id} value={student._id}>
-                                                {student.name} - {student.rollNumber}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onChange={handleStudentSelect}
+                                        placeholder="Search or choose a student"
+                                    />
 
                                     <input
                                         type="number"

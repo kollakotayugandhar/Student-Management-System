@@ -3,6 +3,8 @@ const Student = require("../models/Student");
 const Fee = require("../models/Fee");
 const User = require("../models/User");
 const { seedDemoStudents } = require("../services/demoStudentSeeder");
+const { syncStudentToAllocations } = require("../services/studentEnrollmentService");
+const { generateUniqueRollNumber } = require("../services/studentIdentityService");
 const { studentRecordFilter, userCanAccessStudent, resolveStudentForUser } = require("../services/studentAccessService");
 const { isAdminRole } = require("../utils/roles");
 
@@ -44,16 +46,16 @@ const ensureStudentLoginAccount = async (studentPayload) => {
         });
     }
 
+    if (user.role !== "student") {
+        throw new Error("This email or roll number already belongs to a non-student account");
+    }
+
     if (!user.rollNumber) {
         user.rollNumber = rollNumber;
     }
 
     if (!user.email) {
         user.email = loginEmail;
-    }
-
-    if (user.role !== "student") {
-        user.role = "student";
     }
 
     if (!user.mustChangePassword) {
@@ -94,17 +96,39 @@ exports.createStudent = async(req,res)=>{
 
     try {
 
-        const count = await Student.countDocuments();
+        const email = String(req.body.email || "").trim().toLowerCase();
+        const name = String(req.body.name || "").trim();
+        const rollNumber = String(req.body.rollNumber || "").trim() || await generateUniqueRollNumber();
 
-        const payload = await linkUserByEmail(withPendingFees(req.body));
+        if (!name || !rollNumber || !req.body.course || !req.body.year) {
+            return res.status(400).json({ message: "Name, roll number, course, and year are required" });
+        }
+
+        const duplicateConditions = [
+            { rollNumber },
+            ...(email ? [{ email }] : [])
+        ];
+        const existingStudent = await Student.findOne({ $or: duplicateConditions });
+        if (existingStudent) {
+            return res.status(409).json({ message: "A student with this email or roll number already exists" });
+        }
+
+        const payload = await linkUserByEmail(withPendingFees({
+            ...req.body,
+            name,
+            email,
+            rollNumber,
+            department: String(req.body.department || req.body.course).trim(),
+            semester: Number(req.body.semester || req.body.year),
+            section: String(req.body.section || "A").trim().toUpperCase(),
+            phone: String(req.body.phone || "").trim()
+        }));
         const { user, loginEmail, defaultPassword } = await ensureStudentLoginAccount(payload);
         const student = await Student.create({
             ...payload,
             userId: user._id,
-            studentId:`STU2026-${count+1}`,
-            email: payload.email || loginEmail,
-            password: "Student@123",
-            userId: user._id
+            studentId: Student.generateStudentId(),
+            email: payload.email || loginEmail
         });
 
         const totalFees = Math.max(0, Number(payload.feesTotal) || 0);
@@ -125,6 +149,7 @@ exports.createStudent = async(req,res)=>{
         user.studentId = student._id;
         user.rollNumber = user.rollNumber || student.rollNumber;
         await user.save();
+        await syncStudentToAllocations(student);
 
         res.status(201).json({
             ...student.toObject(),
@@ -156,6 +181,7 @@ exports.bulkCreateStudents = async(req,res)=>{
         })));
 
         const savedStudents = await Student.insertMany(formattedStudents);
+        await Promise.all(savedStudents.map(syncStudentToAllocations));
 
         res.status(201).json(savedStudents);
 
@@ -297,12 +323,24 @@ exports.updateStudent = async(req,res)=>{
         feesPaid:existingStudent.feesPaid,
         ...req.body
     }));
+    updateData.userId = existingStudent.userId || updateData.userId;
 
     const student = await Student.findByIdAndUpdate(
         req.params.id,
         updateData,
-        {new:true}
+        {returnDocument: "after"}
     );
+
+    if (student?.userId) {
+        await User.findByIdAndUpdate(student.userId, {
+            name: student.name,
+            email: student.email,
+            rollNumber: student.rollNumber,
+            status: student.status,
+            studentId: student._id
+        });
+    }
+    await syncStudentToAllocations(student);
 
     res.json(student);
 };
@@ -315,10 +353,19 @@ exports.deleteStudent = async(req,res)=>{
         });
     }
 
-    await Student.findByIdAndDelete(req.params.id);
+    const student = await Student.findById(req.params.id);
+    if (!student) {
+        return res.status(404).json({ message: "Student not found" });
+    }
+
+    student.status = "inactive";
+    await student.save();
+    await syncStudentToAllocations(student);
+
+    await User.updateOne({ studentId: student._id }, { status: "inactive" });
 
     res.json({
-        message:"Student Deleted"
+        message:"Student deactivated; linked academic and payment history was retained"
     });
 
 };

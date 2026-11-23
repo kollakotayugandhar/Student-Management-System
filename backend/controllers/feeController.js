@@ -9,21 +9,22 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 
 const studentSelect = "name email rollNumber course year phone photo";
 
-const sameText = (a, b) =>
-    Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase());
-
 const userCanAccessStudent = async (req, studentId) => {
     if (isAdminRole(req.user?.role)) {
         return true;
     }
 
-    const student = await Student.findById(studentId).select("name email rollNumber");
+    if (String(req.user?.studentId || "") === String(studentId)) {
+        return true;
+    }
+
+    const student = await Student.findById(studentId).select("userId");
 
     if (!student) {
         return false;
     }
 
-    return sameText(student.email, req.user?.email) || sameText(student.name, req.user?.name);
+    return String(student.userId || "") === String(req.user?.id || "");
 };
 
 const makeReceiptNo = (studentId) => {

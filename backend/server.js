@@ -7,11 +7,23 @@ const path = require("path");
 const { Server } = require("socket.io");
 const { initSocket } = require("./services/socketService");
 
+const allowedOrigins = new Set(
+    String(process.env.FRONTEND_URL || "")
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+);
+if (process.env.NODE_ENV !== "production") {
+    allowedOrigins.add("http://localhost:5173");
+    allowedOrigins.add("http://127.0.0.1:5173");
+}
+const corsOrigin = (origin, callback) => callback(null, !origin || allowedOrigins.has(origin));
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
-        origin: process.env.FRONTEND_URL || "*",
+        origin: corsOrigin,
         methods: ["GET", "POST"],
         credentials: true
     }
@@ -47,7 +59,7 @@ io.on("connection", (socket) => {
 
 // Configure CORS for production
 app.use(cors({
-    origin: process.env.FRONTEND_URL || "*",
+    origin: corsOrigin,
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
@@ -117,17 +129,21 @@ app.use("/api/timetable", require("./routes/timetableRoutes"));
 app.use("/api/hod", require("./routes/hodRoutes"));
 app.use("/api/performance", require("./routes/performanceRoutes"));
 
-// ==================== DATABASE CONNECTION ====================
-mongoose.connect(process.env.MONGO_URI)
-    .then(() => console.log("✅ MongoDB Connected"))
-    .catch((err) => console.log("❌ MongoDB Connection Error:", err));
-
 // ==================== HEALTH CHECK ====================
 app.get("/", (req, res) => {
     res.json({
         message: "✅ College ERP API Running",
         version: "1.0.0",
-        status: "active"
+        status: mongoose.connection.readyState === 1 ? "ready" : "database-disconnected"
+    });
+});
+
+app.get("/health", (req, res) => {
+    const connected = mongoose.connection.readyState === 1;
+    res.status(connected ? 200 : 503).json({
+        status: connected ? "ok" : "degraded",
+        backend: { status: "running", port: req.socket.localPort },
+        database: { connected, state: mongoose.connection.readyState }
     });
 });
 
@@ -142,8 +158,38 @@ app.use((err, req, res, next) => {
 
 // ==================== SERVER STARTUP ====================
 const PORT = process.env.PORT || 5000;
-server.listen(PORT, () => {
-    console.log(`🚀 Server Running on Port ${PORT}`);
-    console.log(`📍 Environment: ${process.env.NODE_ENV || "development"}`);
-});
+
+const startServer = async () => {
+    if (!process.env.MONGO_URI) {
+        throw new Error("MONGO_URI is required to start the College ERP API");
+    }
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32 || ["your_secret_key", "secretkey", "replace_with_a_strong_secret"].includes(process.env.JWT_SECRET)) {
+        throw new Error("JWT_SECRET must be configured with a strong value of at least 32 characters");
+    }
+    if (process.env.NODE_ENV === "production" && !process.env.FRONTEND_URL) {
+        throw new Error("FRONTEND_URL must be configured in production");
+    }
+
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log("✅ MongoDB Connected");
+
+    await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(PORT, () => {
+            server.removeListener("error", reject);
+            console.log(`🚀 Server Running on Port ${PORT}`);
+            console.log(`📍 Environment: ${process.env.NODE_ENV || "development"}`);
+            resolve();
+        });
+    });
+};
+
+if (require.main === module) {
+    startServer().catch((error) => {
+        console.error(`❌ Server startup failed: ${error.message}`);
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { app, server, startServer };
 

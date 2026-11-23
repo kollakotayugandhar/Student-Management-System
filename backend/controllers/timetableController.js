@@ -67,7 +67,7 @@ exports.updateTimetable = async (req, res) => {
         const timetable = await Timetable.findByIdAndUpdate(
             req.params.id,
             req.body,
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!timetable) {
@@ -96,7 +96,7 @@ exports.deleteTimetable = async (req, res) => {
         const timetable = await Timetable.findByIdAndUpdate(
             req.params.id,
             { status: "cancelled" },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!timetable) {

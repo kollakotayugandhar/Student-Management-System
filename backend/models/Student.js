@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const generateStudentId = () => `STU${new Date().getFullYear()}-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+const generateRollNumber = () => `ROLL-${new Date().getFullYear()}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
 const studentSchema = new mongoose.Schema({
 
@@ -40,7 +41,7 @@ const studentSchema = new mongoose.Schema({
 
     password:{
         type:String,
-        default:"Student@123"
+        select:false
     },
 
     userId:{
@@ -118,5 +119,6 @@ studentSchema.pre("validate", function() {
 });
 
 studentSchema.statics.generateStudentId = generateStudentId;
+studentSchema.statics.generateRollNumber = generateRollNumber;
 
 module.exports = mongoose.model("Student", studentSchema);

@@ -3,9 +3,13 @@ const Attendance = require("../models/Attendance");
 const Result = require("../models/Result");
 const Fee = require("../models/Fee");
 const TeachingMaterial = require("../models/TeachingMaterial");
+const AssignmentSubmission = require("../models/AssignmentSubmission");
 const Announcement = require("../models/Announcement");
 const Timetable = require("../models/Timetable");
 const SubjectAllocation = require("../models/SubjectAllocation");
+const TransportAssignment = require("../models/TransportAssignment");
+const LibraryLoan = require("../models/LibraryLoan");
+const Leave = require("../models/Leave");
 const { buildStudentPortalSummary } = require("../utils/studentPortalHelpers");
 const { getStudentAllocationFilter } = require("../utils/academicAccess");
 
@@ -52,7 +56,7 @@ exports.getStudentPortalData = async (req, res) => {
             });
         });
 
-        const [attendance, results, fee, assignments, announcements, timetable] = await Promise.all([
+        const [attendance, results, fee, assignments, announcements, timetable, transport, libraryLoans, leaves] = await Promise.all([
             Attendance.find({ studentId: student._id }).sort({ date: -1, createdAt: -1 }).lean(),
             Result.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10).lean(),
             Fee.findOne({ studentId: student._id }).lean(),
@@ -65,7 +69,10 @@ exports.getStudentPortalData = async (req, res) => {
                 ]
             }).sort({ dueDate: 1, createdAt: -1 }).limit(8),
             Announcement.find({ status: "active" }).sort({ createdAt: -1 }).limit(10),
-            Timetable.find({ department: student.course || "General", semester: student.year || 1 }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10)
+            Timetable.find({ department: student.department || student.course || "General", semester: student.semester || student.year || 1, section: student.section || "A", status: "active" }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10),
+            TransportAssignment.findOne({ studentId: student._id, status: "active" }).populate("vehicleId", "vehicleNumber driverName route capacity"),
+            LibraryLoan.find({ studentId: student._id, status: "issued" }).populate("bookId", "bookId title author dueAt"),
+            Leave.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10)
         ]);
 
         const normalizeSubject = (record) => {
@@ -87,7 +94,10 @@ exports.getStudentPortalData = async (req, res) => {
                 fee,
                 assignments,
                 announcements,
-                timetable
+                timetable,
+                transport,
+                libraryLoans,
+                leaves
             }
         });
     } catch (error) {
@@ -110,16 +120,30 @@ exports.submitAssignment = async (req, res) => {
             return res.status(400).json({ success: false, message: "Assignment ID is required" });
         }
 
-        const assignment = await TeachingMaterial.findById(assignmentId);
+        const student = await Student.findOne({ _id: studentId, status: "active" });
+        if (!student) {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+
+        const assignment = await TeachingMaterial.findOne({ _id: assignmentId, materialType: "assignment", status: "active" });
         if (!assignment) {
             return res.status(404).json({ success: false, message: "Assignment not found" });
         }
 
-        assignment.status = "inactive";
-        assignment.description = `${assignment.description || ""}\nSubmitted by student ${studentId}: ${note || "No note"}`;
-        await assignment.save();
+        const matchesStudent = (!assignment.department || assignment.department === student.department || assignment.department === student.course) &&
+            (!assignment.semester || Number(assignment.semester) === Number(student.semester || student.year)) &&
+            (!assignment.section || String(assignment.section).toUpperCase() === String(student.section || "A").toUpperCase());
+        if (!matchesStudent) {
+            return res.status(403).json({ success: false, message: "This assignment is not assigned to your class" });
+        }
 
-        res.json({ success: true, message: "Assignment submitted successfully" });
+        const submission = await AssignmentSubmission.findOneAndUpdate(
+            { studentId: student._id, assignmentId: assignment._id },
+            { $set: { note: String(note || ""), status: "submitted", submittedAt: new Date() } },
+            { returnDocument: "after", upsert: true, runValidators: true }
+        );
+
+        res.json({ success: true, message: "Assignment submitted successfully", data: submission });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
