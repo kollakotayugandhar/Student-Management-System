@@ -146,7 +146,7 @@ test("student registration generates a roll number and links the account to the 
   assert.equal(String(state.users.at(-1).studentId), String(state.students.at(-1)._id));
 });
 
-test("student, faculty, and admin public registration all succeed with proper roles", async () => {
+test("public registration permits students and secret-backed admins, but not faculty accounts", async () => {
   createMockDb();
 
   const makeRes = () => ({
@@ -171,16 +171,18 @@ test("student, faculty, and admin public registration all succeed with proper ro
   const adminRes = makeRes();
 
   await registerUser(studentReq, studentRes);
+  const usersBeforeFacultySignup = state.users.length;
   await registerUser(facultyReq, facultyRes);
+  assert.equal(state.users.length, usersBeforeFacultySignup);
   await registerUser(adminReq, adminRes);
 
   assert.equal(studentRes.statusCode, 201);
   assert.equal(studentRes.body.user.role, "student");
   assert.equal(state.students[0].rollNumber, "STU1001");
 
-  assert.equal(facultyRes.statusCode, 201);
-  assert.equal(facultyRes.body.user.role, "faculty");
-  assert.equal(state.faculties[0].employeeId, "FAC-1001");
+  assert.equal(facultyRes.statusCode, 400);
+  assert.match(facultyRes.body.message, /created by an administrator/i);
+  assert.equal(state.faculties.length, 0);
 
   assert.equal(adminRes.statusCode, 201);
   assert.equal(adminRes.body.user.role, "admin");

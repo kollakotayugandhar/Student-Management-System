@@ -1,21 +1,39 @@
 const Notification = require("../models/Notification");
+const { ADMIN_ROLES } = require("../utils/roles");
+
+const getNotificationAccessFilter = (user, requestedRole) => {
+    if (ADMIN_ROLES.includes(user?.role) && requestedRole) {
+        return { recipientRole: requestedRole };
+    }
+
+    if (user?.role === "student") {
+        const conditions = [{ recipientRole: "all" }];
+        if (user.id) conditions.push({ recipientUserId: user.id });
+        if (user.studentId) conditions.push({ studentId: user.studentId });
+        return { $or: conditions };
+    }
+
+    const recipientRoles = ADMIN_ROLES.includes(user?.role)
+        ? [...ADMIN_ROLES, "all"]
+        : [user?.role, "all"].filter(Boolean);
+    const conditions = [{ recipientRole: { $in: recipientRoles } }];
+
+    if (user?.id) {
+        conditions.push({ recipientUserId: user.id });
+    }
+    return { $or: conditions };
+};
 
 exports.getNotifications = async (req, res) => {
     try {
         const { role, limit = 50, unreadOnly } = req.query;
-        const userRole = req.user?.role;
-        const recipientRole = role || (userRole === "admin" ? "admin" : userRole);
-
-        const filter = {};
-        if (recipientRole && recipientRole !== "all") {
-            filter.$or = [
-                { recipientRole },
-                { recipientRole: "all" }
-            ];
-        }
+        const filter = getNotificationAccessFilter(req.user, role);
 
         if (unreadOnly === "true") {
-            filter.isRead = false;
+            filter.isRead = { $ne: true };
+            if (req.user?.id) {
+                filter.readBy = { $ne: req.user.id };
+            }
         }
 
         const notifications = await Notification.find(filter)
@@ -24,9 +42,19 @@ exports.getNotifications = async (req, res) => {
             .sort({ createdAt: -1 })
             .limit(Number(limit));
 
+        const data = notifications.map((notification) => {
+            const item = notification.toObject();
+            item.isRead = Boolean(
+                item.isRead ||
+                item.readBy?.some((userId) => String(userId) === String(req.user?.id))
+            );
+            delete item.readBy;
+            return item;
+        });
+
         res.json({
             success: true,
-            data: notifications
+            data
         });
     } catch (error) {
         res.status(500).json({
@@ -39,8 +67,11 @@ exports.getNotifications = async (req, res) => {
 exports.markNotificationRead = async (req, res) => {
     try {
         const notification = await Notification.findByIdAndUpdate(
-            req.params.id,
-            { isRead: true },
+            {
+                _id: req.params.id,
+                ...getNotificationAccessFilter(req.user)
+            },
+            { $addToSet: { readBy: req.user.id } },
             { returnDocument: "after" }
         );
 
@@ -65,11 +96,9 @@ exports.markNotificationRead = async (req, res) => {
 
 exports.markAllNotificationsRead = async (req, res) => {
     try {
-        const recipientRole = req.user?.role === "admin" ? "admin" : req.user?.role;
-
         await Notification.updateMany(
-            { recipientRole, isRead: false },
-            { isRead: true }
+            { ...getNotificationAccessFilter(req.user), isRead: false },
+            { $addToSet: { readBy: req.user.id } }
         );
 
         res.json({
@@ -83,3 +112,5 @@ exports.markAllNotificationsRead = async (req, res) => {
         });
     }
 };
+
+exports.getNotificationAccessFilter = getNotificationAccessFilter;

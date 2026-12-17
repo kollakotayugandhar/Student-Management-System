@@ -1,34 +1,10 @@
-import { useMemo, useState } from "react";
-
-const initialEvents = [
-    {
-        id: 1,
-        title: "Hackathon",
-        date: "2026-06-15",
-        category: "Tech",
-        location: "Auditorium",
-        description: "Build innovative projects in 24 hours with peers and mentors.",
-    },
-    {
-        id: 2,
-        title: "Technical Fest",
-        date: "2026-07-02",
-        category: "Festival",
-        location: "College Grounds",
-        description: "A celebration of student talent with workshops, competitions, and exhibitions.",
-    },
-    {
-        id: 3,
-        title: "Placement Drive",
-        date: "2026-08-10",
-        category: "Placement",
-        location: "Conference Hall",
-        description: "Top recruiters visit campus for placement interviews and offer letters.",
-    },
-];
+import { useEffect, useMemo, useState } from "react";
+import api from "../api/axios";
 
 function Events() {
-    const [events, setEvents] = useState(initialEvents);
+    const [events, setEvents] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [message, setMessage] = useState("");
     const [formData, setFormData] = useState({
         title: "",
         date: "",
@@ -38,6 +14,27 @@ function Events() {
     });
     const [search, setSearch] = useState("");
     const [categoryFilter, setCategoryFilter] = useState("");
+
+    useEffect(() => {
+        const loadEvents = async () => {
+            try {
+                const response = await api.get("/enterprise/events");
+                setEvents((response.data?.data || []).map((event) => ({
+                    id: event._id,
+                    title: event.title,
+                    date: event.eventDate,
+                    category: event.category,
+                    location: event.location,
+                    description: event.description
+                })));
+            } catch (error) {
+                setMessage(error.response?.data?.message || "Unable to load events.");
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadEvents();
+    }, []);
 
     const upcomingCount = useMemo(
         () => events.filter((event) => new Date(event.date) >= new Date()).length,
@@ -68,29 +65,44 @@ function Events() {
         setFormData((prev) => ({ ...prev, [name]: value }));
     };
 
-    const handleAddEvent = (e) => {
+    const handleAddEvent = async (e) => {
         e.preventDefault();
         const newEvent = {
-            id: Date.now(),
             title: formData.title.trim(),
-            date: formData.date,
+            eventDate: formData.date,
             category: formData.category.trim() || "General",
             location: formData.location.trim() || "Campus",
             description: formData.description.trim(),
         };
 
-        if (!newEvent.title || !newEvent.date) {
+        if (!newEvent.title || !newEvent.eventDate) {
             alert("Please add a title and date for the event.");
             return;
         }
 
-        setEvents((prev) => [newEvent, ...prev]);
-        setFormData({ title: "", date: "", category: "", location: "", description: "" });
+        try {
+            await api.post("/enterprise/events", newEvent);
+            setMessage("Event created successfully.");
+            setFormData({ title: "", date: "", category: "", location: "", description: "" });
+            const response = await api.get("/enterprise/events");
+            setEvents((response.data?.data || []).map((event) => ({
+                id: event._id,
+                title: event.title,
+                date: event.eventDate,
+                category: event.category,
+                location: event.location,
+                description: event.description
+            })));
+        } catch (error) {
+            setMessage(error.response?.data?.message || "Unable to create event.");
+        }
     };
 
     return (
         <div className="min-h-screen bg-slate-950 text-white p-6 lg:p-10">
             <div className="mx-auto max-w-7xl space-y-8">
+                {loading && <p className="text-slate-400">Loading events...</p>}
+                {message && <p className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-cyan-200">{message}</p>}
                 <div className="rounded-3xl border border-cyan-500/20 bg-slate-900/80 p-8 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                         <div>

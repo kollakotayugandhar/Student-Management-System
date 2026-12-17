@@ -2,64 +2,7 @@ const Faculty = require("../models/Faculty");
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const validators = require("../utils/validators");
-
-const ensureDemoFaculty = async () => {
-    const demoFaculty = [
-        {
-            fullName: "Anita Sharma",
-            email: "anita.sharma.demo@college.local",
-            employeeId: "FAC-DEMO-001",
-            department: "Computer Science",
-            designation: "Assistant Professor",
-            subject: "Data Structures"
-        },
-        {
-            fullName: "Rahul Verma",
-            email: "rahul.verma.demo@college.local",
-            employeeId: "FAC-DEMO-002",
-            department: "Information Technology",
-            designation: "Lecturer",
-            subject: "Database Systems"
-        },
-        {
-            fullName: "Meera Nair",
-            email: "meera.nair.demo@college.local",
-            employeeId: "FAC-DEMO-003",
-            department: "Business Administration",
-            designation: "Professor",
-            subject: "Business Management"
-        }
-    ];
-
-    for (const demo of demoFaculty) {
-        const existingFaculty = await Faculty.findOne({ employeeId: demo.employeeId });
-        if (existingFaculty) continue;
-
-        const user = await User.create({
-            name: demo.fullName,
-            email: demo.email,
-            password: await bcrypt.hash("Demo@12345", 10),
-            role: "faculty",
-            status: "active"
-        });
-
-        const faculty = await Faculty.create({
-            ...demo,
-            userId: user._id,
-            phone: "9000000000",
-            gender: "Other",
-            dateOfBirth: new Date("1990-01-01"),
-            qualification: "Master's Degree",
-            experience: 5,
-            joiningDate: new Date(),
-            facultyRole: "faculty",
-            status: "active"
-        });
-
-        user.facultyId = faculty._id;
-        await user.save();
-    }
-};
+const { ADMIN_ROLES } = require("../utils/roles");
 
 // ==================== FACULTY MANAGEMENT CONTROLLER ====================
 
@@ -73,6 +16,13 @@ exports.createFaculty = async (req, res) => {
                 success: false,
                 message: "Validation failed",
                 errors: validation.errors
+            });
+        }
+        const resolvedFacultyRole = req.body.facultyRole || "faculty";
+        if (!validators.isValidFacultyRole(resolvedFacultyRole)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid faculty role"
             });
         }
 
@@ -131,7 +81,7 @@ exports.createFaculty = async (req, res) => {
             name: fullName,
             email: email.toLowerCase(),
             password: hashedPassword,
-            role: facultyRole || "faculty",
+            role: resolvedFacultyRole,
             status: "active"
         });
 
@@ -153,7 +103,7 @@ exports.createFaculty = async (req, res) => {
             aadhaarNumber,
             panNumber,
             bankDetails,
-            facultyRole: facultyRole || "faculty",
+            facultyRole: resolvedFacultyRole,
             languageSpecialization: languageSpecialization || null,
             status: "active"
         });
@@ -189,8 +139,6 @@ exports.createFaculty = async (req, res) => {
 // GET ALL FACULTY
 exports.getAllFaculty = async (req, res) => {
     try {
-        await ensureDemoFaculty();
-
         const {
             page = 1,
             limit = 10,
@@ -223,7 +171,7 @@ exports.getAllFaculty = async (req, res) => {
         const faculty = await Faculty.find(filter)
             .skip(skip)
             .limit(parseInt(limit))
-            .select("-bankDetails")
+            .select("fullName email employeeId department designation subject qualification experience status profilePhoto facultyRole languageSpecialization")
             .lean();
 
         const total = await Faculty.countDocuments(filter);
@@ -254,8 +202,10 @@ exports.getFacultyById = async (req, res) => {
     try {
         const { id } = req.params;
 
-        const faculty = await Faculty.findById(id)
-            .populate("userId", "name email role status");
+        const query = Faculty.findById(id);
+        const faculty = ADMIN_ROLES.includes(req.user?.role)
+            ? await query.populate("userId", "name email role status")
+            : await query.select("fullName employeeId department designation subject profilePhoto facultyRole languageSpecialization status");
 
         if (!faculty) {
             return res.status(404).json({
@@ -377,7 +327,7 @@ exports.getFacultyByDepartment = async (req, res) => {
         const faculty = await Faculty.find({ 
             department,
             status: { $ne: "suspended" }
-        }).select("-bankDetails").lean();
+        }).select("fullName employeeId department designation subject profilePhoto facultyRole languageSpecialization status").lean();
 
         res.json({
             success: true,
@@ -405,7 +355,7 @@ exports.getLanguageTeachers = async (req, res) => {
             filter.languageSpecialization = language;
         }
 
-        const teachers = await Faculty.find(filter).select("-bankDetails").lean();
+        const teachers = await Faculty.find(filter).select("fullName employeeId department designation subject profilePhoto facultyRole languageSpecialization status").lean();
 
         res.json({
             success: true,

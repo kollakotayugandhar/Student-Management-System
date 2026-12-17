@@ -17,12 +17,18 @@ const teachingMaterialSchema = new mongoose.Schema(
         language: {
             type: String,
             enum: ["English", "Telugu", "Hindi", "Sanskrit", "French"],
-            required: true
+            required: true,
+            default: "English"
         },
 
         subject: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Subject"
+        },
+
+        allocation: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "SubjectAllocation"
         },
 
         subjectName: {
@@ -83,5 +89,6 @@ const teachingMaterialSchema = new mongoose.Schema(
 
 teachingMaterialSchema.index({ faculty: 1, materialType: 1, createdAt: -1 });
 teachingMaterialSchema.index({ language: 1, department: 1, semester: 1 });
+teachingMaterialSchema.index({ allocation: 1, materialType: 1, status: 1 });
 
 module.exports = mongoose.model("TeachingMaterial", teachingMaterialSchema);

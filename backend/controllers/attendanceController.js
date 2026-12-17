@@ -292,27 +292,28 @@ const getAttendance = async (req, res) => {
             filter.dateKey = toDateKey(date || dateKey);
         }
 
-        if (userRole && !["super_admin", "admin", "principal", "accountant", "student"].includes(userRole) && !req.query.studentId && !req.query.facultyId) {
-            if (isFacultyAccessRole(userRole)) {
-                const facultyIdFromUser = req.user.facultyId || facultyId;
-                if (!facultyIdFromUser) {
-                    return res.status(403).json({ message: "Faculty identity not found" });
-                }
-
-                const allowedStudentIds = getFacultyAllowedStudentIds(
-                    await SubjectAllocation.find({ faculty: facultyIdFromUser, status: "active" }).lean(),
-                    facultyIdFromUser
-                );
-
-                filter.studentId = { $in: allowedStudentIds.length ? allowedStudentIds : [null] };
-                filter.faculty = facultyIdFromUser;
-            } else {
-                const student = await resolveStudentForUser(req.user);
-                if (!student) {
-                    return res.status(403).json({ message: "Student profile not found" });
-                }
-                filter.studentId = student._id;
+        if (isFacultyAccessRole(userRole)) {
+            const facultyIdFromUser = req.user.facultyId;
+            if (!facultyIdFromUser) {
+                return res.status(403).json({ message: "Faculty identity not found" });
             }
+
+            const allowedStudentIds = getFacultyAllowedStudentIds(
+                await SubjectAllocation.find({ faculty: facultyIdFromUser, status: "active" }).lean(),
+                facultyIdFromUser
+            );
+            if (studentId && !allowedStudentIds.includes(String(studentId))) {
+                return res.status(403).json({ message: "You are not assigned to this student" });
+            }
+
+            filter.studentId = studentId || { $in: allowedStudentIds.length ? allowedStudentIds : [null] };
+            filter.faculty = facultyIdFromUser;
+        } else if (userRole && !["super_admin", "admin", "principal", "accountant", "student"].includes(userRole)) {
+            const student = await resolveStudentForUser(req.user);
+            if (!student) {
+                return res.status(403).json({ message: "Student profile not found" });
+            }
+            filter.studentId = student._id;
         }
 
         const data = await Attendance.find(filter)

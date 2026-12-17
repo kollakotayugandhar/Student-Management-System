@@ -1,33 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import timetableService from '../services/timetableService';
-import { FaArrowLeft, FaPlus, FaEdit, FaTrash } from 'react-icons/fa';
+import { FaArrowLeft } from 'react-icons/fa';
 
 export default function TimetableManagement() {
-    const [timetable, setTimetable] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const navigate = useNavigate();
     const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const facultyId = user.facultyId;
+    const [timetable, setTimetable] = useState([]);
+    const [loading, setLoading] = useState(Boolean(facultyId));
+    const [error, setError] = useState(facultyId ? "" : "Faculty profile is not linked to this account.");
+    const navigate = useNavigate();
 
     useEffect(() => {
-        fetchTimetable();
-    }, []);
+        if (!facultyId) return undefined;
 
-    const fetchTimetable = async () => {
-        try {
-            setLoading(true);
-            const res = await timetableService.getFacultyTimetable(user.facultyId || user.id);
-            setTimetable(res.data?.data || []);
-        } catch (err) {
-            console.error('Error fetching timetable:', err);
-        } finally {
-            setLoading(false);
-        }
-    };
+        let active = true;
+        timetableService.getFacultyTimetable(facultyId)
+            .then((response) => {
+                if (active) setTimetable(response.data?.data || []);
+            })
+            .catch((requestError) => {
+                if (active) {
+                    setError(
+                        requestError.response?.data?.message ||
+                        requestError.message ||
+                        "Unable to load your timetable."
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [facultyId]);
 
     const daysOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const sortedTimetable = [...timetable].sort((a, b) => {
-        return daysOrder.indexOf(a.dayOfWeek) - daysOrder.indexOf(b.dayOfWeek);
+        const dayDifference = daysOrder.indexOf(a.dayOfWeek) - daysOrder.indexOf(b.dayOfWeek);
+        return dayDifference || a.startTime.localeCompare(b.startTime);
     });
 
     return (
@@ -40,6 +53,7 @@ export default function TimetableManagement() {
                     <h1 className="text-3xl font-bold text-gray-800">My Timetable</h1>
                 </div>
             </div>
+            {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
 
             {/* Weekly Timetable View */}
             <div className="bg-white rounded-lg shadow overflow-x-auto">

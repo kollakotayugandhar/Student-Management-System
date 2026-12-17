@@ -4,6 +4,15 @@ import StudentPicker from "../components/StudentPicker";
 import SearchablePicker from "../components/SearchablePicker";
 
 const Transport = () => {
+  const [user] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  });
+  const isStudent = user?.role === "student";
+  const canManage = ["admin", "super_admin", "transport_manager"].includes(user?.role);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
 
@@ -12,6 +21,7 @@ const Transport = () => {
   const [assignments, setAssignments] = useState([]);
   const [assignmentForm, setAssignmentForm] = useState({ studentId: "", vehicleId: "", pickupPoint: "" });
   const [message, setMessage] = useState("");
+  const [editingVehicleId, setEditingVehicleId] = useState("");
 
   const [newBus, setNewBus] = useState({
     busNo: "",
@@ -38,6 +48,13 @@ const Transport = () => {
 
     const loadTransport = async () => {
       try {
+        if (isStudent) {
+          const assignmentResponse = await api.get("/enterprise/transport/assignments/me");
+          setAssignments(assignmentResponse.data?.data ? [assignmentResponse.data.data] : []);
+          setBuses([]);
+          setStudents([]);
+          return;
+        }
         const vehicleResponse = await api.get("/enterprise/vehicles");
         const existingVehicles = vehicleResponse.data?.data || [];
         const existingRoutes = new Set(existingVehicles.map((vehicle) => String(vehicle.route || "").toLowerCase()));
@@ -83,6 +100,7 @@ const Transport = () => {
     };
 
     loadTransport();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const assignStudent = async (event) => {
@@ -124,7 +142,7 @@ const Transport = () => {
 
   const addBus = async () => {
     try {
-      const response = await api.post("/enterprise/vehicles", {
+      const payload = {
         vehicleNumber: newBus.busNo,
         driverName: newBus.driver,
         driverPhone: newBus.phone,
@@ -132,11 +150,14 @@ const Transport = () => {
         capacity: Number(newBus.seats || 40),
         occupied: Math.max(0, Number(newBus.seats || 40) - Number(newBus.available || 0)),
         status: newBus.status === "Active" ? "active" : "inactive"
-      });
+      };
+      const response = editingVehicleId
+        ? await api.patch(`/enterprise/vehicles/${editingVehicleId}`, payload)
+        : await api.post("/enterprise/vehicles", payload);
 
       const vehicle = response.data?.data;
-      setBuses([...buses, {
-        id: vehicle?._id || Date.now(),
+      const mapped = {
+        id: vehicle?._id || editingVehicleId,
         busNo: vehicle?.vehicleNumber || newBus.busNo,
         busName: vehicle?.vehicleNumber || newBus.busNo,
         driver: vehicle?.driverName || newBus.driver,
@@ -145,10 +166,13 @@ const Transport = () => {
         pickup: newBus.pickup,
         destination: newBus.destination,
         seats: vehicle?.capacity || newBus.seats,
-        available: newBus.available,
+        available: Math.max(0, Number(vehicle?.capacity || newBus.seats || 0) - Number(vehicle?.occupied ?? payload.occupied ?? 0)),
         fee: newBus.fee,
         status: vehicle?.status === "active" ? "Active" : "Inactive"
-      }]);
+      };
+      setBuses((current) => editingVehicleId
+        ? current.map((bus) => bus.id === editingVehicleId ? mapped : bus)
+        : [...current, mapped]);
 
       setNewBus({
       busNo: "",
@@ -165,15 +189,41 @@ const Transport = () => {
     });
 
       setShowForm(false);
+      setEditingVehicleId("");
+      setMessage(editingVehicleId ? "Bus updated successfully." : "Bus created successfully.");
     } catch (error) {
       window.alert(error.response?.data?.message || "Unable to save bus.");
     }
   };
 
-  const deleteBus = (id) => {
+  const deleteBus = async (id) => {
     if (window.confirm("Delete this bus?")) {
-      setBuses(buses.filter((bus) => bus.id !== id));
+      try {
+        await api.delete(`/enterprise/vehicles/${id}`);
+        setBuses(buses.filter((bus) => bus.id !== id));
+        setMessage("Bus deactivated successfully.");
+      } catch (error) {
+        setMessage(error.response?.data?.message || "Unable to deactivate bus.");
+      }
     }
+  };
+
+  const editBus = (bus) => {
+    setEditingVehicleId(bus.id);
+    setNewBus({
+      busNo: bus.busNo || "",
+      busName: bus.busName || "",
+      driver: bus.driver || "",
+      phone: bus.phone || "-",
+      route: bus.route || "",
+      pickup: bus.pickup || "",
+      destination: bus.destination || "",
+      seats: String(bus.seats || 40),
+      available: String(bus.available || 0),
+      fee: String(bus.fee || 0),
+      status: bus.status === "Active" ? "Active" : "Inactive"
+    });
+    setShowForm(true);
   };
 
   const filtered = buses.filter(
@@ -195,12 +245,28 @@ const Transport = () => {
           <p className="mt-2 text-slate-400">Manage vehicles, drivers, routes, capacity, and availability.</p>
         </div>
 
-        <button
+        {isStudent && (
+          <section className="rounded-3xl border border-cyan-500/20 bg-slate-900/80 p-6">
+            <h3 className="text-xl font-semibold text-cyan-200">My transport assignment</h3>
+            {assignments[0] ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Bus</p><p className="mt-2 font-semibold text-cyan-200">{assignments[0].vehicleId?.vehicleNumber || "-"}</p></div>
+                <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Route</p><p className="mt-2 font-semibold text-cyan-200">{assignments[0].vehicleId?.route || "-"}</p></div>
+                <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Pickup point</p><p className="mt-2 font-semibold text-cyan-200">{assignments[0].pickupPoint || "-"}</p></div>
+                <div className="rounded-2xl border border-white/10 bg-slate-950/80 p-4"><p className="text-sm text-slate-400">Driver</p><p className="mt-2 font-semibold text-cyan-200">{assignments[0].vehicleId?.driverName || "-"}</p></div>
+              </div>
+            ) : (
+              <p className="mt-4 text-slate-400">No active transport route is assigned.</p>
+            )}
+          </section>
+        )}
+
+        {canManage && <button
           className="rounded-2xl bg-cyan-400 px-5 py-3 font-semibold text-slate-950 transition hover:bg-cyan-300"
           onClick={() => setShowForm(!showForm)}
         >
           + Add Bus
-        </button>
+        </button>}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -235,7 +301,7 @@ const Transport = () => {
 
       </div>
 
-      {showForm && (
+      {canManage && showForm && (
 
         <div className="rounded-3xl border border-cyan-500/20 bg-slate-900/90 p-6 shadow-2xl shadow-slate-950/30">
 
@@ -372,7 +438,7 @@ const Transport = () => {
 
       )}
 
-      <section className="space-y-4 rounded-3xl border border-white/10 bg-slate-900/80 p-6">
+      {canManage && <section className="space-y-4 rounded-3xl border border-white/10 bg-slate-900/80 p-6">
         <h3 className="text-xl font-semibold text-cyan-200">Assign student transport</h3>
         <form onSubmit={assignStudent} className="grid gap-3 md:grid-cols-4">
           <StudentPicker
@@ -397,7 +463,7 @@ const Transport = () => {
         </form>
         {message && <p className="text-sm text-cyan-200">{message}</p>}
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-white/10 text-cyan-200"><tr><th className="p-3">Student</th><th className="p-3">Roll</th><th className="p-3">Course / year / section</th><th className="p-3">Vehicle</th><th className="p-3">Route</th><th className="p-3">Pickup</th></tr></thead><tbody>{assignments.map((assignment) => <tr key={assignment._id} className="border-b border-white/5"><td className="p-3">{assignment.studentId?.name || "Student record unavailable"}</td><td className="p-3">{assignment.studentId?.rollNumber || "-"}</td><td className="p-3">{[assignment.studentId?.course, assignment.studentId?.year, assignment.studentId?.section].filter(Boolean).join(" / ") || "-"}</td><td className="p-3">{assignment.vehicleId?.vehicleNumber || "-"}</td><td className="p-3">{assignment.vehicleId?.route || "-"}</td><td className="p-3">{assignment.pickupPoint || "-"}</td></tr>)}</tbody></table></div>
-      </section>
+      </section>}
 
       <input
         className="w-full rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-white outline-none focus:border-cyan-400"
@@ -439,7 +505,10 @@ const Transport = () => {
                 </td>
 
                 <td>
-                  <button className="mr-2 rounded-lg bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950">
+                  <button
+                    className="mr-2 rounded-lg bg-amber-400 px-3 py-2 text-xs font-semibold text-slate-950"
+                    onClick={() => editBus(bus)}
+                  >
                     Edit
                   </button>
 

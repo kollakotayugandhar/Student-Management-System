@@ -15,37 +15,39 @@ import {
 
 function Analytics() {
 
-    const [students, setStudents] = useState([]);
-    const [attendance, setAttendance] = useState([]);
-
-    useEffect(() => {
-        fetchData();
-    }, []);
+    const [summary, setSummary] = useState(null);
+    const [error, setError] = useState("");
+    const [loading, setLoading] = useState(true);
 
     const fetchData = async () => {
         try {
-            const studentRes = await api.get("/students");
-            const attRes = await api.get("/attendance");
-
-            setStudents(studentRes.data);
-            setAttendance(attRes.data);
+            const principalRes = await api.get("/principal/summary");
+            const data = principalRes.data?.data;
+            setSummary(data);
 
         } catch (error) {
-            console.log(error);
+            setError(error.response?.data?.message || "Unable to load real analytics data.");
+        } finally {
+            setLoading(false);
         }
     };
+
+    useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        fetchData();
+    }, []);
 
     // STUDENT DATA
     const courseData = [
         {
             name: "Total Students",
-            value: students.length
+            value: summary?.students || 0
         }
     ];
 
     // ATTENDANCE DATA
-    const present = attendance.filter(a => a.status === "Present").length;
-    const absent = attendance.filter(a => a.status === "Absent").length;
+    const present = summary?.present || 0;
+    const absent = summary?.absent || 0;
 
     const attendanceData = [
         { name: "Present", value: present },
@@ -60,6 +62,8 @@ function Analytics() {
             <h1 className="text-4xl font-bold text-cyan-400 mb-10">
                 Analytics Dashboard
             </h1>
+            {loading && <p className="mb-6 text-slate-400">Loading real analytics data...</p>}
+            {error && <p className="mb-6 rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 text-rose-200">{error}</p>}
 
             {/* CARDS */}
             <div className="grid grid-cols-3 gap-6 mb-10">
@@ -67,7 +71,7 @@ function Analytics() {
                 <div className="bg-white/10 p-6 rounded-xl">
                     <h2>Total Students</h2>
                     <p className="text-3xl text-cyan-400 font-bold">
-                        {students.length}
+                        {summary?.students || 0}
                     </p>
                 </div>
 

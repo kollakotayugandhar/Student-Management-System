@@ -1,6 +1,7 @@
 const { buildEnterpriseModuleSummary } = require("../utils/erpHelpers");
 const PlacementDrive = require("../models/PlacementDrive");
 const PlacementOutcome = require("../models/PlacementOutcome");
+const PlacementApplication = require("../models/PlacementApplication");
 const EventRecord = require("../models/EventRecord");
 const AlumniProfile = require("../models/AlumniProfile");
 const HrEmployee = require("../models/HrEmployee");
@@ -10,8 +11,13 @@ const HostelRoom = require("../models/HostelRoom");
 const TransportVehicle = require("../models/TransportVehicle");
 const TransportAssignment = require("../models/TransportAssignment");
 const Student = require("../models/Student");
+const { resolveStudentForUser } = require("../services/studentAccessService");
+const { calculateOverdueFine, canDeactivateVehicle } = require("../utils/libraryTransportHelpers");
+const { createNotification } = require("../services/notificationService");
+const { studentMatchesPlacementEligibility } = require("../utils/placementHelpers");
 
 const studentDetails = "name rollNumber course year semester section department phone";
+
 
 const withError = (res, error) => res.status(500).json({ success: false, message: error.message });
 
@@ -47,6 +53,13 @@ exports.getPlacementDrives = async (req, res) => {
 exports.createPlacementDrive = async (req, res) => {
     try {
         const drive = await PlacementDrive.create(req.body);
+        await createNotification({
+            title: "Placement drive announced",
+            activityType: "Placement Drive",
+            message: `${drive.companyName} is recruiting for ${drive.role}.`,
+            category: "placement",
+            recipientRole: "all"
+        });
         res.status(201).json({ success: true, data: drive });
     } catch (error) {
         withError(res, error);
@@ -59,6 +72,109 @@ exports.getPlacementOutcomes = async (req, res) => {
             .populate("studentId", studentDetails)
             .sort({ date: -1, createdAt: -1 });
         res.json({ success: true, data: outcomes });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
+
+exports.getMyPlacementOpportunities = async (req, res) => {
+    try {
+        if (req.user?.role !== "student") {
+            return res.status(403).json({ success: false, message: "Student placement access required" });
+        }
+        const student = await resolveStudentForUser(req.user);
+        if (!student || student.status !== "active") {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+        const [drives, applications, outcomes] = await Promise.all([
+            PlacementDrive.find({ status: { $ne: "completed" }, driveDate: { $gte: new Date() } }).sort({ driveDate: 1 }).lean(),
+            PlacementApplication.find({ studentId: student._id }).lean(),
+            PlacementOutcome.find({ studentId: student._id }).sort({ date: -1 }).lean()
+        ]);
+        const applicationByDrive = new Map(applications.map((item) => [String(item.driveId), item]));
+        const eligible = drives.filter((drive) => studentMatchesPlacementEligibility(student, drive));
+        const data = eligible.map((drive) => ({
+            ...drive,
+            application: applicationByDrive.get(String(drive._id)) || null,
+            eligible: true
+        }));
+        res.json({ success: true, data, outcomes });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
+exports.applyToPlacementDrive = async (req, res) => {
+    try {
+        if (req.user?.role !== "student") {
+            return res.status(403).json({ success: false, message: "Student placement access required" });
+        }
+        const student = await resolveStudentForUser(req.user);
+        if (!student || student.status !== "active") {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+        const drive = await PlacementDrive.findOne({
+            _id: req.params.driveId,
+            status: { $ne: "completed" },
+            driveDate: { $gte: new Date() }
+        });
+        if (!drive) return res.status(404).json({ success: false, message: "Eligible placement drive not found" });
+        if (!studentMatchesPlacementEligibility(student, drive)) {
+            return res.status(403).json({ success: false, message: "You do not meet this placement drive's eligibility criteria" });
+        }
+        const application = await PlacementApplication.findOneAndUpdate(
+            { driveId: drive._id, studentId: student._id },
+            { $setOnInsert: { appliedAt: new Date(), status: "applied" } },
+            { upsert: true, returnDocument: "after" }
+        );
+        res.status(201).json({ success: true, data: application });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: "Application already submitted" });
+        }
+        withError(res, error);
+    }
+};
+
+exports.getPlacementApplications = async (req, res) => {
+    try {
+        const filter = req.params.driveId ? { driveId: req.params.driveId } : {};
+        const applications = await PlacementApplication.find(filter)
+            .populate("studentId", studentDetails)
+            .populate("driveId", "companyName role driveDate status")
+            .sort({ appliedAt: -1 });
+        res.json({ success: true, data: applications });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
+exports.updatePlacementApplicationStatus = async (req, res) => {
+    try {
+        const status = req.body.status;
+        if (!["applied", "shortlisted", "rejected", "selected"].includes(status)) {
+            return res.status(400).json({ success: false, message: "Invalid placement application status" });
+        }
+        const application = await PlacementApplication.findByIdAndUpdate(
+            req.params.id,
+            { $set: { status } },
+            { returnDocument: "after", runValidators: true }
+        )
+            .populate("studentId", "name userId")
+            .populate("driveId", "companyName role");
+        if (!application) return res.status(404).json({ success: false, message: "Placement application not found" });
+        await createNotification({
+            studentId: application.studentId?._id,
+            studentName: application.studentId?.name || "Student",
+            recipientUserId: application.studentId?.userId,
+            title: "Placement application updated",
+            activityType: "Placement Status",
+            message: `Your application for ${application.driveId?.companyName || "the placement drive"} is now ${status}.`,
+            category: "placement",
+            recipientRole: "student"
+        });
+        res.json({ success: true, data: application });
     } catch (error) {
         withError(res, error);
     }
@@ -173,9 +289,38 @@ exports.getLibraryLoans = async (req, res) => {
     }
 };
 
+exports.getMyLibraryLoans = async (req, res) => {
+    try {
+        if (req.user?.role !== "student") {
+            return res.status(403).json({ success: false, message: "Student library access required" });
+        }
+        const student = await resolveStudentForUser(req.user);
+        if (!student || student.status !== "active") {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+        const loans = await LibraryLoan.find({ studentId: student._id })
+            .populate("bookId", "bookId title author")
+            .sort({ issuedAt: -1 })
+            .lean();
+        const data = loans.map((loan) => ({
+            ...loan,
+            fineAmount: loan.status === "issued"
+                ? Number(loan.fineAmount || calculateOverdueFine(loan.dueAt, loan.finePerDay))
+                : Number(loan.fineAmount || 0)
+        }));
+        res.json({ success: true, data });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
 exports.issueLibraryBook = async (req, res) => {
     try {
         const { studentId, bookId, dueAt } = req.body;
+        let dueDate = dueAt ? new Date(dueAt) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+        if (Number.isNaN(dueDate.getTime()) || dueDate.getTime() <= Date.now()) {
+            return res.status(400).json({ success: false, message: "Due date must be a valid future date" });
+        }
         const [student, existingBook] = await Promise.all([
             Student.findOne({ _id: studentId, status: "active" }),
             LibraryBook.findById(bookId)
@@ -183,6 +328,15 @@ exports.issueLibraryBook = async (req, res) => {
 
         if (!student) return res.status(404).json({ success: false, message: "Active student not found" });
         if (!existingBook) return res.status(404).json({ success: false, message: "Book not found" });
+
+        const existingLoan = await LibraryLoan.findOne({
+            studentId: student._id,
+            bookId: existingBook._id,
+            status: "issued"
+        });
+        if (existingLoan) {
+            return res.status(409).json({ success: false, message: "This student already has an active loan for this book" });
+        }
 
         const book = await LibraryBook.findOneAndUpdate(
             { _id: bookId, availableCopies: { $gt: 0 } },
@@ -196,7 +350,7 @@ exports.issueLibraryBook = async (req, res) => {
             loan = await LibraryLoan.create({
                 studentId: student._id,
                 bookId: book._id,
-                dueAt: dueAt || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+                dueAt: dueDate
             });
         } catch (error) {
             await LibraryBook.updateOne({ _id: book._id }, { $inc: { availableCopies: 1, issuedCopies: -1 } });
@@ -214,7 +368,31 @@ exports.returnLibraryBook = async (req, res) => {
     try {
         const loan = await LibraryLoan.findOneAndUpdate(
             { _id: req.params.id, status: "issued" },
-            { $set: { status: "returned", returnedAt: new Date() } },
+            [
+                {
+                    $set: {
+                        status: "returned",
+                        returnedAt: new Date(),
+                        fineAmount: {
+                            $cond: [
+                                { $gt: [new Date(), "$dueAt"] },
+                                {
+                                    $round: [
+                                        {
+                                            $multiply: [
+                                                { $ceil: { $divide: [{ $subtract: [new Date(), "$dueAt"] }, 86400000] } },
+                                                { $ifNull: ["$finePerDay", 5] }
+                                            ]
+                                        },
+                                        2
+                                    ]
+                                },
+                                0
+                            ]
+                        }
+                    }
+                }
+            ],
             { returnDocument: "after" }
         );
         if (!loan) {
@@ -267,6 +445,24 @@ exports.getTransportAssignments = async (req, res) => {
             .populate("vehicleId", "vehicleNumber driverName route capacity status")
             .sort({ assignedAt: -1 });
         res.json({ success: true, data: assignments });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
+exports.getMyTransportAssignment = async (req, res) => {
+    try {
+        if (req.user?.role !== "student") {
+            return res.status(403).json({ success: false, message: "Student transport access required" });
+        }
+        const student = await resolveStudentForUser(req.user);
+        if (!student || student.status !== "active") {
+            return res.status(404).json({ success: false, message: "Active student profile not found" });
+        }
+        const assignment = await TransportAssignment.findOne({ studentId: student._id, status: "active" })
+            .populate("vehicleId", "vehicleNumber driverName driverPhone route capacity occupied status")
+            .lean();
+        res.json({ success: true, data: assignment });
     } catch (error) {
         withError(res, error);
     }
@@ -335,6 +531,53 @@ exports.createVehicle = async (req, res) => {
     try {
         const vehicle = await TransportVehicle.create(req.body);
         res.status(201).json({ success: true, data: vehicle });
+    } catch (error) {
+        withError(res, error);
+    }
+};
+
+exports.updateVehicle = async (req, res) => {
+    try {
+        if (!req.params.id) {
+            return res.status(400).json({ success: false, message: "Vehicle ID is required" });
+        }
+        const updates = {};
+        if (req.body.vehicleNumber !== undefined) updates.vehicleNumber = String(req.body.vehicleNumber).trim();
+        if (req.body.driverName !== undefined) updates.driverName = String(req.body.driverName).trim();
+        if (req.body.driverPhone !== undefined) updates.driverPhone = String(req.body.driverPhone).trim();
+        if (req.body.route !== undefined) updates.route = String(req.body.route).trim();
+        if (req.body.capacity !== undefined) updates.capacity = Number(req.body.capacity);
+        if (req.body.status !== undefined) updates.status = req.body.status;
+
+        const existing = await TransportVehicle.findById(req.params.id);
+        if (!existing) return res.status(404).json({ success: false, message: "Vehicle not found" });
+        if (updates.capacity !== undefined && updates.capacity < Number(existing.occupied || 0)) {
+            return res.status(409).json({ success: false, message: "Capacity cannot be lower than the number of assigned students" });
+        }
+        const vehicle = await TransportVehicle.findByIdAndUpdate(
+            req.params.id,
+            { $set: updates },
+            { returnDocument: "after", runValidators: true }
+        );
+        res.json({ success: true, data: vehicle });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ success: false, message: "Vehicle number already exists" });
+        }
+        withError(res, error);
+    }
+};
+
+exports.deactivateVehicle = async (req, res) => {
+    try {
+        const vehicle = await TransportVehicle.findById(req.params.id);
+        if (!vehicle) return res.status(404).json({ success: false, message: "Vehicle not found" });
+        if (!canDeactivateVehicle(vehicle.occupied)) {
+            return res.status(409).json({ success: false, message: "End all student transport assignments before deactivating this vehicle" });
+        }
+        vehicle.status = "inactive";
+        await vehicle.save();
+        res.json({ success: true, data: vehicle });
     } catch (error) {
         withError(res, error);
     }

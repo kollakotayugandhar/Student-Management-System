@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { calculateResult } = require("../utils/resultCalculation");
 
 const resultSchema = new mongoose.Schema({
 
@@ -46,11 +47,30 @@ const resultSchema = new mongoose.Schema({
         ref: "SubjectAllocation"
     },
 
+    examination: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Examination"
+    },
+
     marks: {
         type: Number,
         required: true,
         min: 0,
-        max: 100
+        max: 1000
+    },
+
+    maxMarks: {
+        type: Number,
+        min: 1,
+        max: 1000,
+        default: 100
+    },
+
+    percentage: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: undefined
     },
 
     grade: String,
@@ -59,24 +79,29 @@ const resultSchema = new mongoose.Schema({
         type: String,
         enum: ["Pass", "Fail"],
         default: "Pass"
-    }
+    },
+
+    isPublished: {
+        type: Boolean,
+        default: false
+    },
+
+    publishedAt: Date
 
 },{timestamps:true});
 
 resultSchema.index({ studentId: 1, subject: 1, semester: 1 });
 resultSchema.index({ faculty: 1, subject: 1 });
+resultSchema.index(
+    { studentId: 1, examination: 1 },
+    { unique: true, partialFilterExpression: { examination: { $type: "objectId" } } }
+);
 
-resultSchema.pre("validate", function calculateResult() {
-    const marks = Number(this.marks) || 0;
-
-    if (marks >= 90) this.grade = "A+";
-    else if (marks >= 80) this.grade = "A";
-    else if (marks >= 70) this.grade = "B";
-    else if (marks >= 60) this.grade = "C";
-    else if (marks >= 50) this.grade = "D";
-    else this.grade = "F";
-
-    this.resultStatus = marks >= 40 ? "Pass" : "Fail";
+resultSchema.pre("validate", function calculateResultFields() {
+    const calculated = calculateResult(this.marks, this.maxMarks);
+    this.percentage = calculated.percentage;
+    this.grade = calculated.grade;
+    this.resultStatus = calculated.resultStatus;
 });
 
 module.exports =

@@ -1,40 +1,42 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaUsersCog, FaDatabase, FaTools, FaShieldAlt, FaBolt, FaFileExport, FaClipboardList, FaUserPlus } from "react-icons/fa";
 import api from "../api/axios";
 
-const adminStats = [
-    { label: "Total Users", value: 128, icon: <FaUsersCog className="text-cyan-300" /> },
-    { label: "Active Sessions", value: 24, icon: <FaBolt className="text-amber-300" /> },
-    { label: "Pending Requests", value: 7, icon: <FaClipboardList className="text-emerald-300" /> },
-    { label: "Backups", value: 12, icon: <FaFileExport className="text-violet-300" /> }
-];
-
-const userRequests = [
-    { id: 1, name: "Vijay Rao", role: "Teacher", action: "Request admin access" },
-    { id: 2, name: "Meena S.", role: "Staff", action: "Reset password" },
-    { id: 3, name: "Rahul K.", role: "Student", action: "Update profile" }
-];
-
 function AdminPanel() {
     const [maintenanceMode, setMaintenanceMode] = useState(false);
     const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-    const [quickNote, setQuickNote] = useState("");
     const [promoteEmail, setPromoteEmail] = useState("");
     const [promoteStatus, setPromoteStatus] = useState("");
     const [promoting, setPromoting] = useState(false);
     const [demoGenerating, setDemoGenerating] = useState(false);
     const [demoStatus, setDemoStatus] = useState("");
+    const [adminStats, setAdminStats] = useState([]);
+    const [overviewStatus, setOverviewStatus] = useState("");
 
-    const requestCount = useMemo(() => userRequests.length, []);
-
-    const handleApprove = (request) => {
-        setQuickNote(`Approved ${request.name}'s request.`);
-    };
-
-    const handleReject = (request) => {
-        setQuickNote(`Rejected ${request.name}'s request.`);
-    };
+    useEffect(() => {
+        const loadOverview = async () => {
+            try {
+                const [usersResponse, studentsResponse, reportsResponse] = await Promise.all([
+                    api.get("/users"),
+                    api.get("/students"),
+                    api.get("/erp/reports")
+                ]);
+                const users = Array.isArray(usersResponse.data) ? usersResponse.data : usersResponse.data?.data || [];
+                const students = Array.isArray(studentsResponse.data) ? studentsResponse.data : [];
+                const report = reportsResponse.data?.data || {};
+                setAdminStats([
+                    { label: "Total Users", value: users.length, icon: <FaUsersCog className="text-cyan-300" /> },
+                    { label: "Active Students", value: students.filter((student) => student.status === "active").length, icon: <FaBolt className="text-amber-300" /> },
+                    { label: "Attendance Entries", value: report.totalAttendanceRecords || 0, icon: <FaClipboardList className="text-emerald-300" /> },
+                    { label: "Pending Fees", value: report.pendingFees || 0, icon: <FaFileExport className="text-violet-300" /> }
+                ]);
+            } catch (error) {
+                setOverviewStatus(error.response?.data?.message || "Unable to load live system overview.");
+            }
+        };
+        loadOverview();
+    }, []);
 
     const handlePromoteSubmit = async (event) => {
         event.preventDefault();
@@ -103,6 +105,7 @@ function AdminPanel() {
                     <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">
                         <h2 className="text-2xl font-semibold text-white">System Overview</h2>
                         <p className="mt-2 text-slate-400">Review key metrics and recent admin activity.</p>
+                        {overviewStatus && <p className="mt-3 text-sm text-rose-300">{overviewStatus}</p>}
                         <div className="mt-6 grid gap-4 sm:grid-cols-2">
                             {adminStats.map((stat) => (
                                 <div key={stat.label} className="rounded-3xl border border-white/10 bg-slate-950/80 p-5 shadow-inner shadow-slate-950/10">
@@ -231,40 +234,10 @@ function AdminPanel() {
 
                 <section className="grid gap-6 xl:grid-cols-[0.9fr_0.7fr]">
                     <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">
-                        <div className="flex items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-2xl font-semibold text-white">Pending Admin Requests ({requestCount})</h2>
-                                <p className="mt-2 text-slate-400">Review the latest requests awaiting approval.</p>
-                            </div>
-                            <div className="rounded-3xl bg-slate-950/90 px-4 py-2 text-sm text-slate-300">Latest</div>
-                        </div>
-                        <div className="mt-6 space-y-4">
-                            {userRequests.map((request) => (
-                                <div key={request.id} className="rounded-3xl border border-white/10 bg-slate-950/90 p-4">
-                                    <div className="flex items-center justify-between gap-4">
-                                        <div>
-                                            <p className="font-semibold text-white">{request.name}</p>
-                                            <p className="mt-1 text-sm text-slate-400">{request.role}</p>
-                                        </div>
-                                        <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-sm text-cyan-200">{request.action}</span>
-                                    </div>
-                                    <div className="mt-4 flex flex-wrap gap-3">
-                                        <button
-                                            onClick={() => handleApprove(request)}
-                                            className="rounded-3xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
-                                        >
-                                            Approve
-                                        </button>
-                                        <button
-                                            onClick={() => handleReject(request)}
-                                            className="rounded-3xl bg-rose-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-400"
-                                        >
-                                            Reject
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                        <h2 className="text-2xl font-semibold text-white">Pending Admin Requests</h2>
+                        <p className="mt-3 rounded-3xl border border-white/10 bg-slate-950/90 p-5 text-slate-400">
+                            No queued admin request workflow is configured yet.
+                        </p>
                     </div>
 
                     <aside className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">
@@ -284,12 +257,6 @@ function AdminPanel() {
                                 <p className="text-sm uppercase tracking-[0.25em] text-slate-400">Notifications</p>
                                 <p className="mt-2 text-lg font-semibold text-white">{notificationsEnabled ? "Enabled" : "Muted"}</p>
                             </div>
-                            {quickNote && (
-                                <div className="rounded-3xl border border-cyan-500/20 bg-cyan-500/10 p-4 text-slate-100">
-                                    <p className="text-sm uppercase tracking-[0.2em] text-cyan-200">Activity note</p>
-                                    <p className="mt-2">{quickNote}</p>
-                                </div>
-                            )}
                         </div>
                     </aside>
                 </section>

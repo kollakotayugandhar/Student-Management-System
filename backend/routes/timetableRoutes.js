@@ -2,11 +2,11 @@ const express = require("express");
 const router = express.Router();
 
 const protect = require("../middleware/authMiddleware");
-const adminOnly = require("../middleware/adminMiddleware");
 const hodMiddleware = require("../middleware/hodMiddleware");
 
 const {
     createTimetable,
+    getMyStudentTimetable,
     getFacultyTimetable,
     getTimetableByDepartment,
     updateTimetable,
@@ -15,6 +15,9 @@ const {
 
 // Create Timetable (HOD/Admin)
 router.post("/", protect, hodMiddleware, createTimetable);
+
+// Student self-service timetable
+router.get("/my", protect, getMyStudentTimetable);
 
 // Get Faculty Timetable
 router.get("/faculty/:facultyId", protect, getFacultyTimetable);

@@ -1,6 +1,101 @@
 const Subject = require("../models/Subject");
 const SubjectAllocation = require("../models/SubjectAllocation");
-const { syncAllocationToStudents } = require("../services/studentEnrollmentService");
+const Faculty = require("../models/Faculty");
+const Student = require("../models/Student");
+const mongoose = require("mongoose");
+const { syncAllocationToStudents, studentMatchesAllocationClass } = require("../services/studentEnrollmentService");
+const { ADMIN_ROLES, FACULTY_ROLES } = require("../utils/roles");
+
+const allocationError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+
+const assertHodDepartment = async (req, department) => {
+    if (req.user?.role !== "hod") return;
+    if (!mongoose.Types.ObjectId.isValid(req.user.facultyId)) {
+        throw allocationError("HOD faculty record not found", 403);
+    }
+    const hod = await Faculty.findById(req.user.facultyId).select("department");
+    if (!hod || String(hod.department).trim().toLowerCase() !== String(department || "").trim().toLowerCase()) {
+        throw allocationError("HODs can manage allocations only in their department", 403);
+    }
+};
+
+const resolveAllocationContext = async (req, { subjectId, facultyId, department, semester, section = "A" }) => {
+    if (!mongoose.Types.ObjectId.isValid(subjectId) || !mongoose.Types.ObjectId.isValid(facultyId)) {
+        throw allocationError("A valid subject and faculty are required", 400);
+    }
+
+    const [subject, faculty] = await Promise.all([
+        Subject.findOne({ _id: subjectId, status: "active" }),
+        Faculty.findOne({ _id: facultyId, status: "active" })
+    ]);
+    if (!subject) throw allocationError("Active subject not found", 404);
+    if (!faculty) throw allocationError("Active faculty not found", 404);
+
+    const resolvedDepartment = String(department || subject.department || "").trim();
+    const resolvedSemester = Number(semester === undefined || semester === null || semester === "" ? subject.semester : semester);
+    if (!resolvedDepartment || resolvedDepartment.toLowerCase() !== String(subject.department).trim().toLowerCase()) {
+        throw allocationError("Allocation department must match the subject department", 400);
+    }
+    if (!Number.isInteger(resolvedSemester) || resolvedSemester !== Number(subject.semester)) {
+        throw allocationError("Allocation semester must match the subject semester", 400);
+    }
+
+    await assertHodDepartment(req, resolvedDepartment);
+    return {
+        subject,
+        faculty,
+        department: resolvedDepartment,
+        semester: resolvedSemester,
+        section: String(section || "A").trim().toUpperCase() || "A"
+    };
+};
+
+const resolveClassStudents = async (studentIds, allocationClass) => {
+    if (!Array.isArray(studentIds)) {
+        throw allocationError("studentIds must be an array", 400);
+    }
+
+    const uniqueIds = [...new Set(studentIds.map(String))];
+    if (uniqueIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+        throw allocationError("One or more student IDs are invalid", 400);
+    }
+    if (!uniqueIds.length) return [];
+
+    const students = await Student.find({ _id: { $in: uniqueIds }, status: "active" })
+        .select("_id department course semester year section");
+    if (students.length !== uniqueIds.length) {
+        throw allocationError("All assigned students must be active registered students", 400);
+    }
+    if (students.some((student) => !studentMatchesAllocationClass(student, allocationClass))) {
+        throw allocationError("Assigned students must match the allocation department, semester, and section", 400);
+    }
+
+    return students.map((student) => student._id);
+};
+
+const applyAllocationReadScope = async (req, filter) => {
+    const role = req.user?.role;
+    if (ADMIN_ROLES.includes(role) || role === "principal") return filter;
+
+    if (!FACULTY_ROLES.includes(role) || !req.user?.facultyId) {
+        throw allocationError("Academic allocation access denied", 403);
+    }
+    if (role === "hod") {
+        if (!mongoose.Types.ObjectId.isValid(req.user.facultyId)) {
+            throw allocationError("HOD faculty record not found", 403);
+        }
+        const hod = await Faculty.findById(req.user.facultyId).select("department");
+        if (!hod) throw allocationError("HOD faculty record not found", 403);
+        if (filter.department && String(filter.department).trim().toLowerCase() !== String(hod.department).trim().toLowerCase()) {
+            throw allocationError("HODs can view allocations only in their department", 403);
+        }
+        filter.department = hod.department;
+        return filter;
+    }
+
+    filter.faculty = req.user.facultyId;
+    return filter;
+};
 
 // CREATE SUBJECT
 exports.createSubject = async (req, res) => {
@@ -34,7 +129,7 @@ exports.createSubject = async (req, res) => {
             data: subject
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -70,7 +165,7 @@ exports.getAllSubjects = async (req, res) => {
             }
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -91,7 +186,7 @@ exports.getSubjectById = async (req, res) => {
 
         res.json({ success: true, data: subject });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -116,7 +211,7 @@ exports.updateSubject = async (req, res) => {
             data: subject
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -140,7 +235,7 @@ exports.deleteSubject = async (req, res) => {
             message: "Subject deleted successfully"
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -161,32 +256,59 @@ exports.allocateFacultyToSubject = async (req, res) => {
             studentIds = []
         } = req.body;
 
-        if (!subjectId || !facultyId || !department || !semester || !academicYear) {
+        if (!subjectId || !facultyId || !String(academicYear || "").trim()) {
             return res.status(400).json({
                 success: false,
-                message: "All required fields must be provided"
+                message: "Subject, faculty, and academic year are required"
             });
         }
 
-        const allocation = await SubjectAllocation.create({
-            subject: subjectId,
-            faculty: facultyId,
+        const allocationClass = await resolveAllocationContext(req, {
+            subjectId,
+            facultyId,
             department,
             semester,
-            section,
-            className,
-            assignedStudents: studentIds,
-            enrolledStudents: studentIds.length,
-            academicYear
+            section
         });
+        const assignedStudents = await resolveClassStudents(studentIds, allocationClass);
+        const allocation = await SubjectAllocation.findOneAndUpdate(
+            {
+                subject: subjectId,
+                faculty: facultyId,
+                department: allocationClass.department,
+                semester: allocationClass.semester,
+                section: allocationClass.section,
+                academicYear: String(academicYear).trim(),
+                status: "active"
+            },
+            {
+                subject: subjectId,
+                faculty: facultyId,
+                department: allocationClass.department,
+                semester: allocationClass.semester,
+                section: allocationClass.section,
+                className: className || `${allocationClass.department} Sem ${allocationClass.semester}-${allocationClass.section}`,
+                assignedStudents,
+                enrolledStudents: assignedStudents.length,
+                academicYear: String(academicYear).trim(),
+                status: "active"
+            },
+            { returnDocument: "after", upsert: true, runValidators: true }
+        );
+        const savedAllocation = assignedStudents.length ? allocation : await syncAllocationToStudents(allocation);
+        await savedAllocation.populate([
+            { path: "subject" },
+            { path: "faculty", select: "fullName employeeId designation" },
+            { path: "assignedStudents", select: "name rollNumber course year" }
+        ]);
 
-        res.status(201).json({
+        res.json({
             success: true,
             message: "Faculty allocated successfully",
-            data: allocation
+            data: savedAllocation
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -206,47 +328,57 @@ exports.assignSubjectToClass = async (req, res) => {
             academicYear
         } = req.body;
 
-        if (!subjectId || !facultyId || !department || !semester || !academicYear) {
+        if (!subjectId || !facultyId || !String(academicYear || "").trim()) {
             return res.status(400).json({
                 success: false,
-                message: "Subject, faculty, department, semester, and academic year are required"
+                message: "Subject, faculty, and academic year are required"
             });
         }
 
+        const allocationClass = await resolveAllocationContext(req, {
+            subjectId,
+            facultyId,
+            department,
+            semester,
+            section
+        });
         const allocation = await SubjectAllocation.findOneAndUpdate(
             {
                 subject: subjectId,
                 faculty: facultyId,
-                department,
-                semester,
-                section,
-                academicYear,
+                department: allocationClass.department,
+                semester: allocationClass.semester,
+                section: allocationClass.section,
+                academicYear: String(academicYear).trim(),
                 status: "active"
             },
             {
                 subject: subjectId,
                 faculty: facultyId,
-                department,
-                semester,
-                section,
-                className: className || `${department} Sem ${semester}-${section}`,
-                academicYear,
+                department: allocationClass.department,
+                semester: allocationClass.semester,
+                section: allocationClass.section,
+                className: className || `${allocationClass.department} Sem ${allocationClass.semester}-${allocationClass.section}`,
+                academicYear: String(academicYear).trim(),
                 status: "active"
             },
             { returnDocument: "after", upsert: true, runValidators: true }
-        )
-            .populate("subject")
-            .populate("faculty", "fullName employeeId designation");
+        );
 
-        await syncAllocationToStudents(allocation);
+        const syncedAllocation = await syncAllocationToStudents(allocation);
+        await syncedAllocation.populate([
+            { path: "subject" },
+            { path: "faculty", select: "fullName employeeId designation" },
+            { path: "assignedStudents", select: "name rollNumber course year" }
+        ]);
 
         res.json({
             success: true,
             message: "Subject assigned to class successfully",
-            data: allocation
+            data: syncedAllocation
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -258,18 +390,28 @@ exports.assignSubjectToStudents = async (req, res) => {
     try {
         const { allocationId, studentIds = [] } = req.body;
 
-        if (!allocationId || !Array.isArray(studentIds)) {
+        if (!mongoose.Types.ObjectId.isValid(allocationId) || !Array.isArray(studentIds)) {
             return res.status(400).json({
                 success: false,
                 message: "Allocation ID and studentIds array are required"
             });
         }
 
-        const allocation = await SubjectAllocation.findByIdAndUpdate(
+        const allocation = await SubjectAllocation.findById(allocationId);
+        if (!allocation || allocation.status !== "active") {
+            return res.status(404).json({
+                success: false,
+                message: "Active subject allocation not found"
+            });
+        }
+        await assertHodDepartment(req, allocation.department);
+        const assignedStudents = await resolveClassStudents(studentIds, allocation);
+
+        const updatedAllocation = await SubjectAllocation.findByIdAndUpdate(
             allocationId,
             {
-                assignedStudents: studentIds,
-                enrolledStudents: studentIds.length
+                assignedStudents,
+                enrolledStudents: assignedStudents.length
             },
             { returnDocument: "after", runValidators: true }
         )
@@ -277,20 +419,13 @@ exports.assignSubjectToStudents = async (req, res) => {
             .populate("faculty", "fullName employeeId designation")
             .populate("assignedStudents", "name rollNumber course year");
 
-        if (!allocation) {
-            return res.status(404).json({
-                success: false,
-                message: "Subject allocation not found"
-            });
-        }
-
         res.json({
             success: true,
             message: "Students assigned successfully",
-            data: allocation
+            data: updatedAllocation
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -308,6 +443,7 @@ exports.getAllAllocations = async (req, res) => {
         if (subjectId) filter.subject = subjectId;
         if (status) filter.status = status;
 
+        await applyAllocationReadScope(req, filter);
         const allocations = await SubjectAllocation.find(filter)
             .populate("subject")
             .populate("faculty", "fullName employeeId designation facultyRole languageSpecialization")
@@ -319,7 +455,7 @@ exports.getAllAllocations = async (req, res) => {
             data: allocations
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -330,16 +466,22 @@ exports.getAllAllocations = async (req, res) => {
 exports.getAllocationsByFaculty = async (req, res) => {
     try {
         const { facultyId } = req.params;
-        const allocations = await SubjectAllocation.find({ faculty: facultyId })
+        if (!mongoose.Types.ObjectId.isValid(facultyId)) {
+            throw allocationError("Invalid faculty ID", 400);
+        }
+        const filter = { faculty: facultyId, status: "active" };
+        await applyAllocationReadScope(req, filter);
+        const allocations = await SubjectAllocation.find(filter)
             .populate("subject")
-            .populate("faculty", "fullName employeeId");
+            .populate("faculty", "fullName employeeId")
+            .populate("assignedStudents", "name rollNumber course year");
 
         res.json({
             success: true,
             data: allocations
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });
@@ -350,7 +492,9 @@ exports.getAllocationsByFaculty = async (req, res) => {
 exports.getAllocationsByDepartment = async (req, res) => {
     try {
         const { department } = req.params;
-        const allocations = await SubjectAllocation.find({ department, status: "active" })
+        const filter = { department, status: "active" };
+        await applyAllocationReadScope(req, filter);
+        const allocations = await SubjectAllocation.find(filter)
             .populate("subject")
             .populate("faculty", "fullName employeeId designation");
 
@@ -359,7 +503,7 @@ exports.getAllocationsByDepartment = async (req, res) => {
             data: allocations
         });
     } catch (error) {
-        res.status(500).json({
+        res.status(error.statusCode || 500).json({
             success: false,
             message: error.message
         });

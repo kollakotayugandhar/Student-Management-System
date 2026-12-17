@@ -4,6 +4,8 @@ const router = express.Router();
 const protect = require("../middleware/authMiddleware");
 const adminOnly = require("../middleware/adminMiddleware");
 const hodMiddleware = require("../middleware/hodMiddleware");
+const roleMiddleware = require("../middleware/roleMiddleware");
+const { ADMIN_ROLES, FACULTY_ROLES } = require("../utils/roles");
 
 const {
     createFaculty,
@@ -14,6 +16,7 @@ const {
     getFacultyByDepartment,
     getLanguageTeachers
 } = require("../controllers/facultyController");
+const facultyDirectoryAccess = roleMiddleware(...ADMIN_ROLES, ...FACULTY_ROLES);
 
 // ==================== ADMIN ONLY ROUTES ====================
 
@@ -29,15 +32,15 @@ router.delete("/:id", protect, adminOnly, deleteFaculty);
 // ==================== PROTECTED ROUTES ====================
 
 // Get all faculty with filters (Admin, HOD, Faculty can view)
-router.get("/", protect, getAllFaculty);
+router.get("/", protect, facultyDirectoryAccess, getAllFaculty);
 
 // Get faculty by department (HOD can view their department)
-router.get("/department/:department", protect, getFacultyByDepartment);
+router.get("/department/:department", protect, facultyDirectoryAccess, getFacultyByDepartment);
 
 // Get language teachers
-router.get("/list/language-teachers", protect, getLanguageTeachers);
+router.get("/list/language-teachers", protect, facultyDirectoryAccess, getLanguageTeachers);
 
 // Get single faculty details
-router.get("/:id", protect, getFacultyById);
+router.get("/:id", protect, facultyDirectoryAccess, getFacultyById);
 
 module.exports = router;

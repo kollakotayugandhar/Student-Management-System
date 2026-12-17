@@ -11,6 +11,8 @@ const TransportAssignment = require("../models/TransportAssignment");
 const ActivityLog = require("../models/ActivityLog");
 const Notification = require("../models/Notification");
 const { buildReportSummary } = require("../utils/erpHelpers");
+const { resolveStudentForUser, userCanAccessStudent } = require("../services/studentAccessService");
+const { STUDENT_RECORD_VIEW_ROLES } = require("../utils/roles");
 
 const isAdminOrPrincipal = (role) => ["super_admin", "admin", "principal"].includes(role);
 
@@ -66,9 +68,19 @@ exports.getAssignments = async (req, res) => {
 
 exports.getLibraryStatus = async (req, res) => {
     try {
+        const role = req.user?.role;
+        let studentFilter = {};
+        if (role === "student") {
+            const student = await resolveStudentForUser(req.user);
+            if (!student) return res.status(403).json({ success: false, message: "Student profile not found" });
+            studentFilter = { studentId: student._id };
+        } else if (!STUDENT_RECORD_VIEW_ROLES.includes(role)) {
+            return res.status(403).json({ success: false, message: "Library record access denied" });
+        }
+
         const loans = await LibraryLoan.find({
             status: "issued",
-            ...(req.user?.role === "student" ? { studentId: req.user.studentId } : {})
+            ...studentFilter
         })
             .populate("studentId", "name rollNumber course year section hostelStatus")
             .populate("bookId", "bookId title author")
@@ -97,7 +109,17 @@ exports.getLibraryStatus = async (req, res) => {
 
 exports.getHostelStatus = async (req, res) => {
     try {
-        const students = await Student.find({ status: "active" }).select("name rollNumber hostelStatus roomNumber").lean();
+        const role = req.user?.role;
+        let filter = { status: "active" };
+        if (role === "student") {
+            const student = await resolveStudentForUser(req.user);
+            if (!student) return res.status(403).json({ success: false, message: "Student profile not found" });
+            filter._id = student._id;
+        } else if (!STUDENT_RECORD_VIEW_ROLES.includes(role) && role !== "warden") {
+            return res.status(403).json({ success: false, message: "Hostel record access denied" });
+        }
+
+        const students = await Student.find(filter).select("name rollNumber hostelStatus roomNumber").lean();
         res.json({ success: true, data: students });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -106,9 +128,19 @@ exports.getHostelStatus = async (req, res) => {
 
 exports.getTransportStatus = async (req, res) => {
     try {
+        const role = req.user?.role;
+        let studentFilter = {};
+        if (role === "student") {
+            const student = await resolveStudentForUser(req.user);
+            if (!student) return res.status(403).json({ success: false, message: "Student profile not found" });
+            studentFilter = { studentId: student._id };
+        } else if (!STUDENT_RECORD_VIEW_ROLES.includes(role)) {
+            return res.status(403).json({ success: false, message: "Transport record access denied" });
+        }
+
         const assignments = await TransportAssignment.find({
             status: "active",
-            ...(req.user?.role === "student" ? { studentId: req.user.studentId } : {})
+            ...studentFilter
         })
             .populate("studentId", "name rollNumber course year section department")
             .populate("vehicleId", "vehicleNumber driverName route capacity")
@@ -122,6 +154,10 @@ exports.getTransportStatus = async (req, res) => {
 exports.getParentPortal = async (req, res) => {
     try {
         const { studentId } = req.params;
+        if (!await userCanAccessStudent(req.user, studentId)) {
+            return res.status(403).json({ success: false, message: "You can only view authorized student records" });
+        }
+
         const student = await Student.findById(studentId).lean();
 
         if (!student) {
@@ -213,6 +249,10 @@ exports.downloadReportCsv = async (req, res) => {
 
 exports.generateQrAttendance = async (req, res) => {
     try {
+        if (!["admin", "super_admin", "principal"].includes(req.user?.role)) {
+            return res.status(403).json({ success: false, message: "Only administrators can create QR attendance records" });
+        }
+
         const { studentId } = req.body;
         if (!studentId) {
             return res.status(400).json({ success: false, message: "Student ID is required" });
@@ -243,6 +283,10 @@ exports.generateQrAttendance = async (req, res) => {
 exports.getCertificates = async (req, res) => {
     try {
         const { studentId } = req.params;
+        if (!await userCanAccessStudent(req.user, studentId)) {
+            return res.status(403).json({ success: false, message: "You can only access authorized student records" });
+        }
+
         const student = await Student.findById(studentId).lean();
         if (!student) {
             return res.status(404).json({ success: false, message: "Student not found" });
@@ -266,6 +310,10 @@ exports.getCertificates = async (req, res) => {
 exports.getHallTickets = async (req, res) => {
     try {
         const { studentId } = req.params;
+        if (!await userCanAccessStudent(req.user, studentId)) {
+            return res.status(403).json({ success: false, message: "You can only access authorized student records" });
+        }
+
         const student = await Student.findById(studentId).lean();
         if (!student) {
             return res.status(404).json({ success: false, message: "Student not found" });

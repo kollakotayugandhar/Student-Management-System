@@ -1,9 +1,8 @@
 const Student = require("../models/Student");
 const Attendance = require("../models/Attendance");
 const Result = require("../models/Result");
+const Examination = require("../models/Examination");
 const Fee = require("../models/Fee");
-const TeachingMaterial = require("../models/TeachingMaterial");
-const AssignmentSubmission = require("../models/AssignmentSubmission");
 const Announcement = require("../models/Announcement");
 const Timetable = require("../models/Timetable");
 const SubjectAllocation = require("../models/SubjectAllocation");
@@ -12,6 +11,10 @@ const LibraryLoan = require("../models/LibraryLoan");
 const Leave = require("../models/Leave");
 const { buildStudentPortalSummary } = require("../utils/studentPortalHelpers");
 const { getStudentAllocationFilter } = require("../utils/academicAccess");
+const { getStudentVisibleResultFilter } = require("../utils/resultVisibility");
+const { getStudentAssignments } = require("../services/assignmentService");
+const { submitAssignment } = require("./assignmentController");
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const getAuthorizedStudentId = (req) => {
     const requestedStudentId = req.params.studentId || req.user?.studentId;
@@ -44,8 +47,6 @@ exports.getStudentPortalData = async (req, res) => {
             .populate("faculty", "fullName department")
             .lean();
 
-        const studentSubjectIds = studentAllocations.map((allocation) => allocation.subject?._id || allocation.subject).filter(Boolean);
-        const studentFacultyIds = studentAllocations.map((allocation) => allocation.faculty?._id || allocation.faculty).filter(Boolean);
         const subjectNames = new Map();
         studentAllocations.forEach((allocation) => {
             const subject = allocation.subject;
@@ -56,20 +57,35 @@ exports.getStudentPortalData = async (req, res) => {
             });
         });
 
-        const [attendance, results, fee, assignments, announcements, timetable, transport, libraryLoans, leaves] = await Promise.all([
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const studentDepartment = String(student.department || student.course || "General").trim();
+        const [attendance, results, examinations, fee, assignments, announcements, timetable, transport, libraryLoans, leaves] = await Promise.all([
             Attendance.find({ studentId: student._id }).sort({ date: -1, createdAt: -1 }).lean(),
-            Result.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10).lean(),
+            Result.find(getStudentVisibleResultFilter(student._id)).sort({ createdAt: -1 }).limit(10).lean(),
+            Examination.find({
+                department: new RegExp(`^${escapeRegex(studentDepartment)}$`, "i"),
+                semester: Number(student.semester || student.year),
+                section: new RegExp(`^${escapeRegex(student.section || "A")}$`, "i"),
+                examDate: { $gte: today },
+                status: "scheduled"
+            })
+                .populate("subject", "subjectName subjectCode")
+                .populate("faculty", "fullName employeeId")
+                .sort({ examDate: 1 }),
             Fee.findOne({ studentId: student._id }).lean(),
-            TeachingMaterial.find({
+            getStudentAssignments(student),
+            Announcement.find({
                 status: "active",
-                $or: [
-                    { faculty: { $in: studentFacultyIds } },
-                    { subject: { $in: studentSubjectIds } },
-                    { department: student.course || "General" }
+                audience: { $in: ["students", "all"] },
+                $and: [
+                    { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gte: today } }] },
+                    { $or: [{ department: "" }, { department: { $exists: false } }, { department: new RegExp(`^${escapeRegex(studentDepartment)}$`, "i") }] },
+                    { $or: [{ semester: null }, { semester: { $exists: false } }, { semester: Number(student.semester || student.year) }] },
+                    { $or: [{ section: "A" }, { section: "All" }, { section: { $exists: false } }, { section: new RegExp(`^${escapeRegex(student.section || "A")}$`, "i") }] }
                 ]
-            }).sort({ dueDate: 1, createdAt: -1 }).limit(8),
-            Announcement.find({ status: "active" }).sort({ createdAt: -1 }).limit(10),
-            Timetable.find({ department: student.department || student.course || "General", semester: student.semester || student.year || 1, section: student.section || "A", status: "active" }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10),
+            }).sort({ priority: -1, createdAt: -1 }).limit(10),
+            Timetable.find({ department: new RegExp(`^${escapeRegex(studentDepartment)}$`, "i"), semester: student.semester || student.year || 1, section: new RegExp(`^${escapeRegex(student.section || "A")}$`, "i"), status: "active" }).sort({ dayOfWeek: 1, startTime: 1 }).limit(10),
             TransportAssignment.findOne({ studentId: student._id, status: "active" }).populate("vehicleId", "vehicleNumber driverName route capacity"),
             LibraryLoan.find({ studentId: student._id, status: "issued" }).populate("bookId", "bookId title author dueAt"),
             Leave.find({ studentId: student._id }).sort({ createdAt: -1 }).limit(10)
@@ -91,6 +107,7 @@ exports.getStudentPortalData = async (req, res) => {
                 summary,
                 attendance: normalizedAttendance,
                 results: normalizedResults,
+                examinations,
                 fee,
                 assignments,
                 announcements,
@@ -105,46 +122,4 @@ exports.getStudentPortalData = async (req, res) => {
     }
 };
 
-exports.submitAssignment = async (req, res) => {
-    try {
-        const studentId = getAuthorizedStudentId(req);
-        if (req.user?.role !== "student" && !["admin", "super_admin"].includes(req.user?.role)) {
-            return res.status(403).json({ success: false, message: "Only students and admins can submit student portal assignments" });
-        }
-        if (!studentId) {
-            return res.status(403).json({ success: false, message: "You can only submit assignments for your own student account" });
-        }
-
-        const { assignmentId, note } = req.body;
-        if (!assignmentId) {
-            return res.status(400).json({ success: false, message: "Assignment ID is required" });
-        }
-
-        const student = await Student.findOne({ _id: studentId, status: "active" });
-        if (!student) {
-            return res.status(404).json({ success: false, message: "Active student profile not found" });
-        }
-
-        const assignment = await TeachingMaterial.findOne({ _id: assignmentId, materialType: "assignment", status: "active" });
-        if (!assignment) {
-            return res.status(404).json({ success: false, message: "Assignment not found" });
-        }
-
-        const matchesStudent = (!assignment.department || assignment.department === student.department || assignment.department === student.course) &&
-            (!assignment.semester || Number(assignment.semester) === Number(student.semester || student.year)) &&
-            (!assignment.section || String(assignment.section).toUpperCase() === String(student.section || "A").toUpperCase());
-        if (!matchesStudent) {
-            return res.status(403).json({ success: false, message: "This assignment is not assigned to your class" });
-        }
-
-        const submission = await AssignmentSubmission.findOneAndUpdate(
-            { studentId: student._id, assignmentId: assignment._id },
-            { $set: { note: String(note || ""), status: "submitted", submittedAt: new Date() } },
-            { returnDocument: "after", upsert: true, runValidators: true }
-        );
-
-        res.json({ success: true, message: "Assignment submitted successfully", data: submission });
-    } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
-    }
-};
+exports.submitAssignment = submitAssignment;

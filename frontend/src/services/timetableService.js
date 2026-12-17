@@ -5,6 +5,10 @@ export const createTimetable = (timetableData) => {
     return api.post("/timetable", timetableData);
 };
 
+export const getMyStudentTimetable = () => {
+    return api.get("/timetable/my");
+};
+
 // Get Faculty Timetable
 export const getFacultyTimetable = (facultyId) => {
     return api.get(`/timetable/faculty/${facultyId}`);
@@ -27,6 +31,7 @@ export const deleteTimetable = (id) => {
 
 export default {
     createTimetable,
+    getMyStudentTimetable,
     getFacultyTimetable,
     getDepartmentTimetable,
     updateTimetable,

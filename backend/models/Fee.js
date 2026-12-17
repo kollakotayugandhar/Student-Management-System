@@ -33,6 +33,10 @@ const feeSchema = new mongoose.Schema(
             required: true,
             unique: true
         },
+        feeStructure: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "FeeStructure"
+        },
         totalFees: {
             type: Number,
             required: true,
@@ -67,11 +71,14 @@ const feeSchema = new mongoose.Schema(
 );
 
 feeSchema.methods.recalculate = function recalculate() {
-    const totalFees = Number(this.totalFees) || 0;
-    const paidFees = Math.min(Number(this.paidFees ?? this.paidAmount) || 0, totalFees);
+    const totalFees = Math.round((Number(this.totalFees) || 0) * 100) / 100;
+    const paidFees = Math.round(Math.max(0, Number(this.paidFees ?? this.paidAmount) || 0) * 100) / 100;
 
     this.paidFees = paidFees;
-    this.pendingFees = Math.max(0, totalFees - paidFees);
+    this.pendingFees = Math.max(0, Math.round((totalFees - paidFees) * 100) / 100);
+    if (paidFees > totalFees) {
+        this.invalidate("paidFees", "Paid fees cannot exceed total fees", paidFees, "max");
+    }
 
     if (this.pendingFees === 0) {
         this.status = "Paid";

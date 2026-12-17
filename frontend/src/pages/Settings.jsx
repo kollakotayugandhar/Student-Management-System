@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import api from "../api/axios";
 import { useCollegeBranding } from "../context/BrandingContext";
 import { updateCollegeSettings } from "../services/collegeSettingsService";
 
@@ -34,10 +35,16 @@ const brandingFields = [
 
 function Settings() {
     const { assetUrl, branding, refreshBranding } = useCollegeBranding();
-    const [preferences, setPreferences] = useState(defaultPreferences);
+    const [preferences, setPreferences] = useState(() => {
+        try {
+            return JSON.parse(window.localStorage.getItem("eduSettings")) || defaultPreferences;
+        } catch {
+            return defaultPreferences;
+        }
+    });
     const [passwordForm, setPasswordForm] = useState({ current: "", newPassword: "", confirmPassword: "" });
     const [saveStatus, setSaveStatus] = useState("");
-    const [brandingForm, setBrandingForm] = useState(branding);
+    const [brandingForm, setBrandingForm] = useState(() => ({ ...branding }));
     const [logoFile, setLogoFile] = useState(null);
     const [bannerFile, setBannerFile] = useState(null);
     const [brandingStatus, setBrandingStatus] = useState("");
@@ -51,19 +58,8 @@ function Settings() {
     const canManageBranding = brandingManagerRoles.includes(currentUser?.role);
 
     useEffect(() => {
-        const stored = window.localStorage.getItem("eduSettings");
-        if (stored) {
-            setPreferences(JSON.parse(stored));
-        }
-    }, []);
-
-    useEffect(() => {
         window.localStorage.setItem("eduSettings", JSON.stringify(preferences));
     }, [preferences]);
-
-    useEffect(() => {
-        setBrandingForm(branding);
-    }, [branding]);
 
     const toggleTheme = () => {
         setPreferences((prev) => ({

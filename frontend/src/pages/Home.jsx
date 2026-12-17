@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-    FaUsers,
     FaUserPlus,
-    FaClipboardCheck,
     FaChartBar,
     FaMoneyBill,
     FaBriefcase,
@@ -18,7 +16,6 @@ import {
     FaBell,
     FaLightbulb,
     FaShieldAlt,
-    FaBook,
     FaSearch,
     FaLayerGroup,
     FaCalendarAlt as FaAcademicCalendar,
@@ -27,22 +24,31 @@ import {
     FaChalkboardTeacher as FaFacultyPortalHome,
     FaChartPie as FaPrincipalHome
 } from "react-icons/fa";
+import api from "../api/axios";
 
 function Home() {
     const navigate = useNavigate();
     const [search, setSearch] = useState("");
-    const [user, setUser] = useState(null);
+    const [user] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null");
+        } catch {
+            return null;
+        }
+    });
+    const [liveSummary, setLiveSummary] = useState(null);
+    const [liveAnnouncements, setLiveAnnouncements] = useState([]);
 
     useEffect(() => {
-        try {
-            const raw = localStorage.getItem("user");
-            setUser(raw ? JSON.parse(raw) : null);
-        } catch {
-            setUser(null);
-        }
+        api.get("/erp/module-summary")
+            .then((response) => setLiveSummary(response.data?.data || null))
+            .catch(() => setLiveSummary(null));
+        api.get("/notifications")
+            .then((response) => setLiveAnnouncements(response.data?.data?.slice(0, 3) || []))
+            .catch(() => setLiveAnnouncements([]));
     }, []);
 
-    const modules = [
+    const modules = useMemo(() => [
         {
             title: "Add Student",
             icon: <FaUserPlus size={30} />,
@@ -149,7 +155,7 @@ function Home() {
             path: "/settings",
             description: "Configure preferences and security."
         }
-    ];
+    ], []);
 
     const stats = [
         {
@@ -159,38 +165,26 @@ function Home() {
         },
         {
             label: "Upcoming Events",
-            value: 8,
+            value: liveSummary?.events ?? 0,
             icon: <FaCalendarAlt className="text-emerald-300" />
         },
         {
             label: "Recent Placements",
-            value: 24,
+            value: liveSummary?.placements ?? 0,
             icon: <FaBriefcase className="text-violet-300" />
         },
         {
             label: "Pending Fees",
-            value: 13,
+            value: liveSummary?.pendingFees ?? 0,
             icon: <FaMoneyBill className="text-amber-300" />
         }
     ];
 
-    const announcements = [
-        {
-            title: "Semester exams start May 28",
-            category: "Academic",
-            icon: <FaBook className="text-cyan-300" />
-        },
-        {
-            title: "Placement drive with Infosys on June 5",
-            category: "Placement",
-            icon: <FaBriefcase className="text-emerald-300" />
-        },
-        {
-            title: "New fee collection policy is live",
-            category: "Finance",
-            icon: <FaMoneyBill className="text-amber-300" />
-        }
-    ];
+    const announcements = liveAnnouncements.map((item) => ({
+        title: item.title || item.activityType || "Campus update",
+        category: item.category || "System",
+        icon: <FaBell className="text-cyan-300" />
+    }));
 
     const filteredModules = useMemo(
         () =>

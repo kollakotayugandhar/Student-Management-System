@@ -32,6 +32,10 @@ export const allocateFacultyToSubject = (allocationData) => {
     return api.post("/subjects/allocate/faculty", allocationData);
 };
 
+export const assignSubjectToClass = (allocationData) => {
+    return api.post("/subjects/allocate/class", allocationData);
+};
+
 export const getAllocationsByFaculty = (facultyId) => {
     return api.get(`/subjects/faculty/${facultyId}`);
 };
@@ -47,6 +51,7 @@ export default {
     updateSubject,
     deleteSubject,
     allocateFacultyToSubject,
+    assignSubjectToClass,
     getAllocationsByFaculty,
     getAllocationsByDepartment
 };

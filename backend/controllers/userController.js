@@ -46,6 +46,9 @@ const registerPublicUser = async (payload) => {
     if (["hod", "principal", "super_admin", "accountant", "librarian", "transport_manager", "warden"].includes(String(payload.role || "").trim().toLowerCase())) {
         throw new Error("Higher-privilege roles cannot be self-registered from the public form");
     }
+    if (role === "faculty") {
+        throw new Error("Faculty accounts must be created by an administrator");
+    }
 
     const sanitizedEmail = String(payload.email || "").trim().toLowerCase();
     const password = String(payload.password || "");
@@ -151,70 +154,6 @@ const registerPublicUser = async (payload) => {
         };
     }
 
-    if (role === "faculty") {
-        const facultyId = String(payload.facultyId || "").trim();
-        const existingFaculty = await Faculty.findOne({
-            $or: [
-                { email: sanitizedEmail },
-                { employeeId: facultyId }
-            ].filter((condition) => Object.values(condition)[0])
-        });
-
-        if (existingFaculty) {
-            throw new Error("Faculty email or faculty ID is already registered");
-        }
-
-        if (!facultyId) {
-            throw new Error("Faculty ID is required");
-        }
-
-        const user = await User.create({
-            name: payload.name,
-            email: sanitizedEmail,
-            password: await bcrypt.hash(password, 10),
-            role: "faculty",
-            status: "active",
-            mustChangePassword: true
-        });
-
-        const faculty = await Faculty.create({
-            userId: user._id,
-            fullName: payload.name,
-            email: sanitizedEmail,
-            phone: payload.phone || "",
-            gender: payload.gender || "Other",
-            dateOfBirth: payload.dateOfBirth || new Date("2000-01-01"),
-            employeeId: facultyId,
-            department: String(payload.department || "").trim() || "General",
-            designation: String(payload.designation || "").trim() || "Faculty",
-            subject: String(payload.subject || payload.department || "General").trim(),
-            qualification: String(payload.qualification || "Bachelor's Degree").trim(),
-            experience: Number(payload.experience || 0),
-            joiningDate: payload.joiningDate || new Date(),
-            facultyRole: "faculty",
-            status: "active"
-        });
-
-        user.facultyId = faculty._id;
-        await user.save();
-
-        return {
-            user,
-            token: jwt.sign(
-                {
-                    id: user._id,
-                    role: user.role,
-                    facultyId: user.facultyId,
-                    studentId: user.studentId,
-                    rollNumber: user.rollNumber,
-                    portal: getPortalForRole(user.role)?.key || null
-                },
-                jwtSecret,
-                { expiresIn: "7d" }
-            )
-        };
-    }
-
     const user = await User.create({
         name: payload.name,
         email: sanitizedEmail,
@@ -248,7 +187,7 @@ const registerUser = async (req, res) => {
 
     try {
 
-        const { name, email, password, role, adminCode, rollNumber, phone, department, course, year, semester, section, facultyId, designation } = req.body;
+        const { name, email, password, role, adminCode, rollNumber, phone, department, course, year, semester, section } = req.body;
 
         const result = await registerPublicUser({
             name,
@@ -262,9 +201,7 @@ const registerUser = async (req, res) => {
             course,
             year,
             semester,
-            section,
-            facultyId,
-            designation
+            section
         });
 
         res.status(201).json({

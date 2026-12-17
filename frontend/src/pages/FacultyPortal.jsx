@@ -1,37 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import StudentPicker from "../components/StudentPicker";
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+const fetchFacultyDashboardData = async (selectedFacultyId) => {
+    const response = await api.get(`/faculty-portal/${selectedFacultyId}`);
+    const data = response.data?.data || null;
+    const department = data?.faculty?.department;
+    if (!department) return { data, subjects: [], subjectsLoaded: false };
+
+    const subjectsResponse = await api.get("/subjects", { params: { limit: 1000 } });
+    const normalizedDepartment = String(department).trim().toLowerCase();
+    const subjects = (subjectsResponse.data?.data || []).filter((subject) => {
+        const subjectName = String(subject.subjectName || "").trim().toLowerCase();
+        return subjectName && subjectName !== normalizedDepartment;
+    });
+    return { data, subjects, subjectsLoaded: true };
+};
 
 function FacultyPortal() {
     const [user] = useState(() => {
         try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; }
     });
     const isFacultyUser = ["faculty", "language_teacher", "lab_assistant", "hod", "principal"].includes(user?.role);
-    const [facultyId, setFacultyId] = useState(user?.facultyId || "");
+    const [facultyId, setFacultyId] = useState(() => user?.facultyId || localStorage.getItem("facultyPortalId") || "");
     const [facultyOptions, setFacultyOptions] = useState([]);
     const [dashboard, setDashboard] = useState(null);
     const [departmentSubjects, setDepartmentSubjects] = useState([]);
     const [subjectsLoaded, setSubjectsLoaded] = useState(false);
     const [form, setForm] = useState({ studentId: "", subject: "", status: "Present", date: today() });
-    const [marksForm, setMarksForm] = useState({ studentId: "", semester: "", subject: "", marks: "" });
-    const [assignmentForm, setAssignmentForm] = useState({ title: "", description: "", dueDate: "", department: "", semester: "" });
+    const [marksForm, setMarksForm] = useState({ studentId: "", examId: "", marks: "" });
+    const [assignmentForm, setAssignmentForm] = useState({ title: "", description: "", dueDate: "", allocationId: "" });
     const [noteForm, setNoteForm] = useState({ title: "", description: "", department: "", semester: "" });
-    const [examForm, setExamForm] = useState({ title: "", subject: "", examDate: "", totalMarks: "100" });
+    const [examForm, setExamForm] = useState({ title: "", allocationId: "", examDate: "", maxMarks: "100" });
+    const [examinations, setExaminations] = useState([]);
+    const [selectedAssignmentId, setSelectedAssignmentId] = useState("");
+    const [assignmentSubmissions, setAssignmentSubmissions] = useState(null);
+    const [assignmentReviewFeedback, setAssignmentReviewFeedback] = useState("");
+    const [assignmentReviewError, setAssignmentReviewError] = useState("");
     const [leaveForm, setLeaveForm] = useState({ leaveType: "casual", startDate: today(), endDate: today(), reason: "" });
     const [leaveRecords, setLeaveRecords] = useState([]);
     const [leaveMessage, setLeaveMessage] = useState("");
     const [toast, setToast] = useState(null);
     const toastTimer = useRef(null);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(Boolean(user?.facultyId || localStorage.getItem("facultyPortalId")));
     const [facultyError, setFacultyError] = useState("");
 
-    const showToast = (message, type = "success") => {
+    const showToast = useCallback((message, type = "success") => {
         if (toastTimer.current) window.clearTimeout(toastTimer.current);
         setToast({ message, type });
         toastTimer.current = window.setTimeout(() => setToast(null), 3500);
-    };
+    }, []);
 
     useEffect(() => () => {
         if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -49,53 +69,73 @@ function FacultyPortal() {
                 setFacultyError(error.response?.data?.message || "Unable to load faculty list.");
             });
 
-        const stored = localStorage.getItem("facultyPortalId");
-        if (!isFacultyUser && stored) {
-            setFacultyId(stored);
-        }
     }, [isFacultyUser]);
 
     useEffect(() => {
         if (isFacultyUser && user?.facultyId) {
-            setFacultyId(user.facultyId);
             localStorage.setItem("facultyPortalId", user.facultyId);
         }
     }, [isFacultyUser, user?.facultyId]);
+
+    const applyDashboardData = useCallback(({ data, subjects, subjectsLoaded: hasSubjects }) => {
+        setDashboard(data);
+        setDepartmentSubjects(subjects);
+        setSubjectsLoaded(hasSubjects);
+        setFacultyError("");
+    }, []);
 
     const loadDashboard = async (selectedFacultyId = facultyId) => {
         if (!selectedFacultyId) return;
         setLoading(true);
         try {
-            const res = await api.get(`/faculty-portal/${selectedFacultyId}`);
-            const data = res.data?.data || null;
-            setDashboard(data);
-            const department = data?.faculty?.department;
-            if (department) {
-                const subjectsResponse = await api.get("/subjects", { params: { limit: 1000 } });
-                const subjects = subjectsResponse.data?.data || [];
-                const normalizedDepartment = String(department).trim().toLowerCase();
-                const namedSubjects = subjects.filter((subject) => {
-                    const subjectName = String(subject.subjectName || "").trim().toLowerCase();
-                    return subjectName && subjectName !== normalizedDepartment;
-                });
-                setDepartmentSubjects(namedSubjects);
-                setSubjectsLoaded(true);
-            } else {
-                setDepartmentSubjects([]);
-                setSubjectsLoaded(false);
-            }
+            const data = await fetchFacultyDashboardData(selectedFacultyId);
+            applyDashboardData(data);
         } catch (error) {
             console.error(error);
+            setDashboard(null);
             setDepartmentSubjects([]);
             setSubjectsLoaded(false);
+            setFacultyError(error.response?.data?.message || "Unable to load faculty dashboard.");
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        if (facultyId) loadDashboard(facultyId);
-    }, [facultyId]);
+        if (!facultyId) return undefined;
+        let active = true;
+        fetchFacultyDashboardData(facultyId)
+            .then((data) => {
+                if (active) applyDashboardData(data);
+            })
+            .catch((error) => {
+                if (!active) return;
+                setDashboard(null);
+                setDepartmentSubjects([]);
+                setSubjectsLoaded(false);
+                setFacultyError(error.response?.data?.message || "Unable to load faculty dashboard.");
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [applyDashboardData, facultyId]);
+
+    useEffect(() => {
+        let active = true;
+        api.get("/examinations")
+            .then((response) => {
+                if (active) setExaminations(response.data?.data || []);
+            })
+            .catch((error) => {
+                if (active) showToast(error.response?.data?.message || "Unable to load examinations.", "error");
+            });
+        return () => {
+            active = false;
+        };
+    }, [showToast]);
 
     const subjectOptions = Array.from(new Map(
         [...(dashboard?.allocations || []).map((allocation) => {
@@ -108,6 +148,13 @@ function FacultyPortal() {
             .filter((name) => name && String(name).trim().toLowerCase() !== String(dashboard?.faculty?.department || "").trim().toLowerCase())
             .map((name) => [name, { id: name, name }]))
     .values());
+    const markableExaminations = examinations.filter((examination) => (
+        !examination.resultsPublished &&
+        (["admin", "super_admin"].includes(user?.role) ||
+            String(examination.faculty?._id || examination.faculty) === String(user?.facultyId))
+    ));
+    const selectedExam = examinations.find((examination) => examination._id === marksForm.examId);
+    const examStudents = selectedExam?.allocation?.assignedStudents || [];
 
     useEffect(() => {
         if (!isFacultyUser || !user?.facultyId) return;
@@ -132,8 +179,8 @@ function FacultyPortal() {
     const handleMarksSubmit = async (event) => {
         event.preventDefault();
         try {
-            await api.post(`/faculty-portal/${facultyId}/marks`, marksForm);
-            setMarksForm({ studentId: "", semester: "", subject: "", marks: "" });
+            await api.post("/results", marksForm);
+            setMarksForm({ studentId: "", examId: "", marks: "" });
             showToast("Marks uploaded successfully.");
             await loadDashboard();
         } catch (error) {
@@ -145,13 +192,39 @@ function FacultyPortal() {
     const handleAssignmentSubmit = async (event) => {
         event.preventDefault();
         try {
-            await api.post(`/faculty-portal/${facultyId}/assignments`, assignmentForm);
-            setAssignmentForm({ title: "", description: "", dueDate: "", department: "", semester: "" });
-            showToast("Assignment created successfully.");
+            const response = await api.post("/assignments", assignmentForm);
+            setAssignmentForm({ title: "", description: "", dueDate: "", allocationId: "" });
+            showToast(response.data?.message || "Assignment created successfully.");
             await loadDashboard();
         } catch (error) {
             console.error(error);
             showToast(error.response?.data?.message || "Assignment could not be created.", "error");
+        }
+    };
+
+    const loadAssignmentSubmissions = async (assignmentId) => {
+        setSelectedAssignmentId(assignmentId);
+        setAssignmentReviewError("");
+        try {
+            const response = await api.get(`/assignments/${assignmentId}/submissions`);
+            setAssignmentSubmissions(response.data?.data || null);
+        } catch (error) {
+            setAssignmentSubmissions(null);
+            setAssignmentReviewError(error.response?.data?.message || "Unable to load assignment submissions.");
+        }
+    };
+
+    const reviewAssignmentSubmission = async (submissionId) => {
+        if (!selectedAssignmentId) return;
+        try {
+            setAssignmentReviewError("");
+            await api.patch(`/assignments/${selectedAssignmentId}/submissions/${submissionId}/review`, {
+                feedback: assignmentReviewFeedback
+            });
+            setAssignmentReviewFeedback("");
+            await loadAssignmentSubmissions(selectedAssignmentId);
+        } catch (error) {
+            setAssignmentReviewError(error.response?.data?.message || "Unable to review this submission.");
         }
     };
 
@@ -171,8 +244,10 @@ function FacultyPortal() {
     const handleExamSubmit = async (event) => {
         event.preventDefault();
         try {
-            await api.post(`/faculty-portal/${facultyId}/exams`, examForm);
-            setExamForm({ title: "", subject: "", examDate: "", totalMarks: "100" });
+            await api.post("/examinations", { ...examForm, maxMarks: Number(examForm.maxMarks) });
+            setExamForm({ title: "", allocationId: "", examDate: "", maxMarks: "100" });
+            const response = await api.get("/examinations");
+            setExaminations(response.data?.data || []);
             showToast("Exam created successfully.");
             await loadDashboard();
         } catch (error) {
@@ -214,7 +289,7 @@ function FacultyPortal() {
 
                 <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6">
                     <div className="flex flex-col gap-4 md:flex-row">
-                        <select value={facultyId} onChange={(e) => setFacultyId(e.target.value)} disabled={isFacultyUser} className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none disabled:cursor-not-allowed disabled:opacity-70">
+                        <select value={facultyId} onChange={(e) => { setFacultyId(e.target.value); setLoading(Boolean(e.target.value)); }} disabled={isFacultyUser} className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none disabled:cursor-not-allowed disabled:opacity-70">
                             <option value="">Choose faculty or demo faculty ID</option>
                             {facultyOptions.map((faculty) => (
                                 <option key={faculty._id} value={faculty.employeeId || faculty._id}>
@@ -222,7 +297,7 @@ function FacultyPortal() {
                                 </option>
                             ))}
                         </select>
-                        <input value={facultyId} onChange={(e) => setFacultyId(e.target.value)} placeholder="Employee ID, e.g. FAC-DEMO-001" disabled={isFacultyUser} className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-70" />
+                        <input value={facultyId} onChange={(e) => { setFacultyId(e.target.value); setLoading(Boolean(e.target.value)); }} placeholder="Employee ID, e.g. FAC-DEMO-001" disabled={isFacultyUser} className="flex-1 rounded-3xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-70" />
                         <button onClick={() => { localStorage.setItem("facultyPortalId", facultyId); loadDashboard(); }} className="rounded-3xl bg-cyan-500 px-5 py-3 font-semibold text-slate-950">Load dashboard</button>
                     </div>
 
@@ -283,21 +358,22 @@ function FacultyPortal() {
                                 <form onSubmit={handleMarksSubmit} className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
                                     <h2 className="text-xl font-semibold">Upload marks</h2>
                                     <div className="mt-4 space-y-3">
+                                        <select value={marksForm.examId} onChange={(e) => setMarksForm({ studentId: "", examId: e.target.value, marks: "" })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
+                                            <option value="">Choose examination</option>
+                                            {markableExaminations.map((examination) => (
+                                                <option key={examination._id} value={examination._id}>
+                                                    {examination.title} - {examination.subject?.subjectName || "Subject"} ({examination.department} Sem {examination.semester}-{examination.section})
+                                                </option>
+                                            ))}
+                                        </select>
                                         <StudentPicker
-                                            students={dashboard.students || []}
+                                            students={examStudents}
                                             value={marksForm.studentId}
-                                            onChange={(studentId) => {
-                                                const selectedStudent = (dashboard.students || []).find((student) => student._id === studentId);
-                                                setMarksForm({ ...marksForm, studentId, semester: selectedStudent?.semester || selectedStudent?.year || "" });
-                                            }}
-                                            placeholder="Search or choose an assigned student"
+                                            onChange={(studentId) => setMarksForm({ ...marksForm, studentId })}
+                                            placeholder="Search or choose a student in this exam"
                                             required
                                         />
-                                        <select value={marksForm.subject} onChange={(e) => setMarksForm({ ...marksForm, subject: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
-                                            <option value="">Choose assigned subject</option>
-                                            {subjectOptions.map((subject) => <option key={subject.id} value={subject.name}>{subject.name}</option>)}
-                                        </select>
-                                        <input type="number" value={marksForm.marks} onChange={(e) => setMarksForm({ ...marksForm, marks: e.target.value })} placeholder="Marks" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
+                                        <input type="number" min="0" max={selectedExam?.maxMarks || 100} step="0.01" value={marksForm.marks} onChange={(e) => setMarksForm({ ...marksForm, marks: e.target.value })} placeholder={`Marks out of ${selectedExam?.maxMarks || 100}`} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
                                         <button type="submit" className="rounded-2xl bg-emerald-500 px-5 py-3 font-semibold text-slate-950">Save marks</button>
                                     </div>
                                 </form>
@@ -310,9 +386,16 @@ function FacultyPortal() {
                                         <input value={assignmentForm.title} onChange={(e) => setAssignmentForm({ ...assignmentForm, title: e.target.value })} placeholder="Title" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
                                         <textarea value={assignmentForm.description} onChange={(e) => setAssignmentForm({ ...assignmentForm, description: e.target.value })} placeholder="Description" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
                                         <input type="date" value={assignmentForm.dueDate} onChange={(e) => setAssignmentForm({ ...assignmentForm, dueDate: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
-                                        <input value={assignmentForm.department} onChange={(e) => setAssignmentForm({ ...assignmentForm, department: e.target.value })} placeholder="Department" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
-                                        <input value={assignmentForm.semester} onChange={(e) => setAssignmentForm({ ...assignmentForm, semester: e.target.value })} placeholder="Semester" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
-                                        <button type="submit" className="rounded-2xl bg-amber-500 px-5 py-3 font-semibold text-slate-950">Create assignment</button>
+                                        <select value={assignmentForm.allocationId} onChange={(e) => setAssignmentForm({ ...assignmentForm, allocationId: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
+                                            <option value="">Choose assigned class and subject</option>
+                                            {(dashboard?.allocations || []).map((allocation) => (
+                                                <option key={allocation._id} value={allocation._id}>
+                                                    {allocation.subject?.subjectName || allocation.subject?.subjectCode} - {allocation.department} Sem {allocation.semester}-{allocation.section}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button type="submit" disabled={!dashboard?.allocations?.length} className="rounded-2xl bg-amber-500 px-5 py-3 font-semibold text-slate-950 disabled:opacity-50">Create assignment</button>
+                                        {!dashboard?.allocations?.length && <p className="text-sm text-slate-400">Assign a class and subject before creating assignments.</p>}
                                     </div>
                                 </form>
 
@@ -328,13 +411,88 @@ function FacultyPortal() {
                                 </form>
                             </div>
 
+                            <section className="rounded-3xl border border-amber-500/20 bg-slate-950/80 p-6">
+                                <h2 className="text-xl font-semibold">Assignment submissions</h2>
+                                <div className="mt-4 grid gap-3 md:grid-cols-2">
+                                    {(dashboard.assignments || []).map((assignment) => (
+                                        <div key={assignment._id} className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 p-4">
+                                            <div>
+                                                <p className="font-semibold">{assignment.title}</p>
+                                                <p className="mt-1 text-sm text-slate-400">
+                                                    Due {assignment.dueDate ? new Date(assignment.dueDate).toLocaleDateString() : "date not set"}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => loadAssignmentSubmissions(assignment._id)}
+                                                className="shrink-0 rounded-xl bg-amber-400 px-3 py-2 text-sm font-semibold text-slate-950"
+                                            >
+                                                Track
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {!dashboard.assignments?.length && <p className="text-slate-400">No active assignments yet.</p>}
+                                </div>
+                                {assignmentReviewError && <p role="alert" className="mt-4 text-rose-300">{assignmentReviewError}</p>}
+                                {assignmentSubmissions && (
+                                    <div className="mt-6 border-t border-white/10 pt-5">
+                                        <h3 className="font-semibold">{assignmentSubmissions.assignment?.title}</h3>
+                                        <p className="mt-1 text-sm text-slate-400">
+                                            {assignmentSubmissions.submissions?.length || 0} submitted
+                                            {assignmentSubmissions.expectedSubmissions !== null && ` · ${assignmentSubmissions.pendingSubmissions} pending`}
+                                        </p>
+                                        <textarea
+                                            value={assignmentReviewFeedback}
+                                            onChange={(event) => setAssignmentReviewFeedback(event.target.value)}
+                                            maxLength={2000}
+                                            placeholder="Optional feedback for the next submission you review"
+                                            className="mt-4 w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-white"
+                                        />
+                                        <div className="mt-4 space-y-3">
+                                            {(assignmentSubmissions.submissions || []).map((submission) => (
+                                                <div key={submission._id} className="flex flex-col gap-3 rounded-xl border border-white/10 bg-slate-900/80 p-4 md:flex-row md:items-center md:justify-between">
+                                                    <div>
+                                                        <p className="font-medium">{submission.studentId?.name || "Student"} · {submission.studentId?.rollNumber || "-"}</p>
+                                                        <p className="mt-1 text-sm text-slate-400">
+                                                            Submitted {new Date(submission.submittedAt).toLocaleString()}
+                                                            {submission.isLate && <span className="ml-2 text-rose-300">Late</span>}
+                                                        </p>
+                                                        {submission.note && <p className="mt-2 text-sm text-slate-300">{submission.note}</p>}
+                                                        {submission.feedback && <p className="mt-2 text-sm text-cyan-200">Feedback: {submission.feedback}</p>}
+                                                    </div>
+                                                    {submission.status !== "reviewed" ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => reviewAssignmentSubmission(submission._id)}
+                                                            className="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950"
+                                                        >
+                                                            Mark reviewed
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-sm font-semibold text-emerald-300">Reviewed</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                            {!assignmentSubmissions.submissions?.length && <p className="text-sm text-slate-400">No submissions received for this assignment.</p>}
+                                        </div>
+                                    </div>
+                                )}
+                            </section>
+
                             <form onSubmit={handleExamSubmit} className="rounded-3xl border border-white/10 bg-slate-950/80 p-6">
                                 <h2 className="text-xl font-semibold">Create exam</h2>
                                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                                     <input value={examForm.title} onChange={(e) => setExamForm({ ...examForm, title: e.target.value })} placeholder="Exam title" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
-                                    <input value={examForm.subject} onChange={(e) => setExamForm({ ...examForm, subject: e.target.value })} placeholder="Subject" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
-                                    <input type="date" value={examForm.examDate} onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
-                                    <input type="number" value={examForm.totalMarks} onChange={(e) => setExamForm({ ...examForm, totalMarks: e.target.value })} placeholder="Total marks" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" />
+                                    <select value={examForm.allocationId} onChange={(e) => setExamForm({ ...examForm, allocationId: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3 text-white" required>
+                                        <option value="">Choose assigned class and subject</option>
+                                        {(dashboard?.allocations || []).map((allocation) => (
+                                            <option key={allocation._id} value={allocation._id}>
+                                                {allocation.subject?.subjectName || allocation.subject?.subjectCode} - {allocation.department} Sem {allocation.semester}-{allocation.section}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <input type="date" value={examForm.examDate} onChange={(e) => setExamForm({ ...examForm, examDate: e.target.value })} className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
+                                    <input type="number" min="1" max="1000" step="0.01" value={examForm.maxMarks} onChange={(e) => setExamForm({ ...examForm, maxMarks: e.target.value })} placeholder="Maximum marks" className="w-full rounded-2xl border border-slate-700 bg-slate-900/80 px-4 py-3" required />
                                 </div>
                                 <button type="submit" className="mt-4 rounded-2xl bg-pink-500 px-5 py-3 font-semibold text-slate-950">Create exam</button>
                             </form>

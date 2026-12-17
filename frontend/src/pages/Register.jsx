@@ -4,8 +4,7 @@ import api from "../api/axios";
 
 const roleOptions = [
     { key: "admin", label: "Admin Register" },
-    { key: "student", label: "Student Register" },
-    { key: "faculty", label: "Faculty / Teacher Register" }
+    { key: "student", label: "Student Register" }
 ];
 
 const initialForm = {
@@ -20,9 +19,7 @@ const initialForm = {
     course: "",
     year: "1",
     semester: "1",
-    section: "A",
-    facultyId: "",
-    designation: ""
+    section: "A"
 };
 
 const fieldClass = "w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-4 py-3 text-white outline-none transition focus:border-cyan-400";
@@ -46,8 +43,6 @@ function Register() {
 
             if (form.role === "admin") {
                 payload.role = "admin";
-            } else if (form.role === "faculty") {
-                payload.role = "faculty";
             } else {
                 payload.role = "student";
             }
@@ -87,18 +82,6 @@ function Register() {
         </div>
     );
 
-    const renderFacultyFields = () => (
-        <div className="grid gap-4 md:grid-cols-2">
-            <input name="name" value={form.name} onChange={handleChange} placeholder="Name" className={fieldClass} required />
-            <input name="facultyId" value={form.facultyId} onChange={handleChange} placeholder="Faculty ID" className={fieldClass} required />
-            <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="Email" className={`${fieldClass} md:col-span-2`} required />
-            <input name="phone" value={form.phone} onChange={handleChange} placeholder="Phone" className={fieldClass} required />
-            <input name="department" value={form.department} onChange={handleChange} placeholder="Department" className={fieldClass} required />
-            <input name="designation" value={form.designation} onChange={handleChange} placeholder="Designation" className={fieldClass} required />
-            <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Password" className={`${fieldClass} md:col-span-2`} required />
-        </div>
-    );
-
     const renderAdminFields = () => (
         <div className="grid gap-4 md:grid-cols-2">
             <input name="name" value={form.name} onChange={handleChange} placeholder="Name" className={fieldClass} required />
@@ -117,7 +100,7 @@ function Register() {
                     <h1 className="mt-2 text-3xl font-bold text-white">Register</h1>
                 </div>
 
-                <div className="mb-6 grid gap-3 md:grid-cols-3">
+                <div className="mb-6 grid gap-3 md:grid-cols-2">
                     {roleOptions.map((option) => (
                         <button
                             key={option.key}
@@ -136,7 +119,6 @@ function Register() {
 
                 <form onSubmit={handleRegister} className="space-y-5">
                     {form.role === "student" && renderStudentFields()}
-                    {form.role === "faculty" && renderFacultyFields()}
                     {form.role === "admin" && renderAdminFields()}
 
                     <div className="flex items-center justify-between gap-4 pt-2">

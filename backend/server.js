@@ -6,6 +6,8 @@ const cors = require("cors");
 const path = require("path");
 const { Server } = require("socket.io");
 const { initSocket } = require("./services/socketService");
+const createSocketAuthMiddleware = require("./middleware/socketAuthMiddleware");
+const { ADMIN_ROLES } = require("./utils/roles");
 
 const allowedOrigins = new Set(
     String(process.env.FRONTEND_URL || "")
@@ -31,14 +33,15 @@ const io = new Server(server, {
 
 initSocket(io);
 
+io.use(createSocketAuthMiddleware());
+
 io.on("connection", (socket) => {
-    const role = socket.handshake.query.role || "admin";
-    const studentId = socket.handshake.query.studentId;
-    const facultyId = socket.handshake.query.facultyId;
+    const { role, studentId, facultyId } = socket.data.user;
 
     if (role) {
         socket.join(`role:${role}`);
     }
+    socket.join("role:all");
 
     if (studentId) {
         socket.join(`student:${studentId}`);
@@ -48,7 +51,7 @@ io.on("connection", (socket) => {
         socket.join(`faculty:${facultyId}`);
     }
 
-    if (role === "admin" || role === "super_admin") {
+    if (ADMIN_ROLES.includes(role)) {
         socket.join("admins");
     }
 
@@ -84,6 +87,8 @@ app.use("/api/attendance", require("./routes/attendanceRoutes"));
 
 // Results routes
 app.use("/api/results", require("./routes/resultRoutes"));
+app.use("/api/examinations", require("./routes/examinationRoutes"));
+app.use("/api/assignments", require("./routes/assignmentRoutes"));
 
 // Users routes
 app.use("/api/users", require("./routes/userRoutes"));

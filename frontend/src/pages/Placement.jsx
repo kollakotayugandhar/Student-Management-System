@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaBriefcase, FaGraduationCap, FaSearch, FaChartLine } from "react-icons/fa";
+import { FaChartLine } from "react-icons/fa";
 import api from "../api/axios";
 import StudentPicker from "../components/StudentPicker";
 
 function Placement() {
     const [placements, setPlacements] = useState([]);
     const [students, setStudents] = useState([]);
+    const [drives, setDrives] = useState([]);
+    const [placementMessage, setPlacementMessage] = useState("");
     const [formData, setFormData] = useState({
         studentId: "",
         company: "",
@@ -16,7 +18,13 @@ function Placement() {
     });
     const [search, setSearch] = useState("");
     const [filterStatus, setFilterStatus] = useState("");
-    const [user, setUser] = useState(null);
+    const [user] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null");
+        } catch {
+            return null;
+        }
+    });
     const isAdmin = ["admin", "super_admin", "principal"].includes(user?.role);
 
     const filteredPlacements = useMemo(() => {
@@ -44,19 +52,34 @@ function Placement() {
     }, [placements]);
 
     useEffect(() => {
-        api.get("/enterprise/placements/outcomes")
-            .then((response) => setPlacements(response.data?.data || []))
-            .catch((error) => console.error(error));
-        api.get("/students")
-            .then((response) => setStudents((Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active")))
-            .catch((error) => console.error(error));
-        try {
-            const raw = localStorage.getItem("user");
-            setUser(raw ? JSON.parse(raw) : null);
-        } catch {
-            setUser(null);
+        if (user?.role === "student") {
+            api.get("/enterprise/placements/me")
+                .then((response) => {
+                    setDrives(response.data?.data || []);
+                    setPlacements(response.data?.outcomes || []);
+                })
+                .catch((error) => setPlacementMessage(error.response?.data?.message || "Unable to load placement opportunities."));
+        } else {
+            api.get("/enterprise/placements/outcomes")
+                .then((response) => setPlacements(response.data?.data || []))
+                .catch((error) => setPlacementMessage(error.response?.data?.message || "Unable to load placement records."));
+            api.get("/students")
+                .then((response) => setStudents((Array.isArray(response.data) ? response.data : []).filter((student) => student.status === "active")))
+                .catch((error) => setPlacementMessage(error.response?.data?.message || "Unable to load students."));
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    const applyToDrive = async (driveId) => {
+        try {
+            await api.post(`/enterprise/placements/${driveId}/apply`);
+            setPlacementMessage("Placement application submitted.");
+            const response = await api.get("/enterprise/placements/me");
+            setDrives(response.data?.data || []);
+        } catch (error) {
+            setPlacementMessage(error.response?.data?.message || "Unable to submit placement application.");
+        }
+    };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -123,6 +146,42 @@ function Placement() {
                         <p className="mt-2 text-sm text-slate-400">Highest {stats.highestPackage.toFixed(2)} LPA</p>
                     </div>
                 </div>
+
+                {placementMessage && (
+                    <p className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-cyan-200">
+                        {placementMessage}
+                    </p>
+                )}
+
+                {user?.role === "student" && (
+                    <section className="rounded-3xl border border-cyan-500/20 bg-slate-900/80 p-6">
+                        <h2 className="text-2xl font-semibold">Eligible placement drives</h2>
+                        <div className="mt-5 grid gap-4 md:grid-cols-2">
+                            {drives.map((drive) => (
+                                <div key={drive._id} className="rounded-2xl border border-white/10 bg-slate-950/80 p-5">
+                                    <p className="text-lg font-semibold text-cyan-300">{drive.companyName}</p>
+                                    <p className="mt-2 text-slate-300">{drive.role}</p>
+                                    <p className="mt-2 text-sm text-slate-400">{drive.eligibility || "Eligibility criteria available in the drive details"}</p>
+                                    <p className="mt-2 text-sm text-slate-400">Drive date: {new Date(drive.driveDate).toLocaleDateString()}</p>
+                                    {drive.application ? (
+                                        <p className="mt-4 inline-flex rounded-full bg-emerald-500/15 px-3 py-1 text-sm text-emerald-300">
+                                            Applied - {drive.application.status}
+                                        </p>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => applyToDrive(drive._id)}
+                                            className="mt-4 rounded-2xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950"
+                                        >
+                                            Apply
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                            {!drives.length && <p className="text-slate-400">No eligible placement drives are currently open.</p>}
+                        </div>
+                    </section>
+                )}
 
                 <div className="grid gap-6 xl:grid-cols-[0.7fr_0.45fr]">
                     <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/20">

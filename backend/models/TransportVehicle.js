@@ -13,4 +13,6 @@ const transportVehicleSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+transportVehicleSchema.index({ vehicleNumber: 1 }, { unique: true });
+
 module.exports = mongoose.model("TransportVehicle", transportVehicleSchema);

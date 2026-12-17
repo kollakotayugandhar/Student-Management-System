@@ -4,16 +4,19 @@ const Attendance = require("../models/Attendance");
 const Fee = require("../models/Fee");
 const Result = require("../models/Result");
 const AdmissionApplication = require("../models/AdmissionApplication");
+const PlacementOutcome = require("../models/PlacementOutcome");
+const { getPublishedResultFilter } = require("../utils/resultVisibility");
 
 exports.getPrincipalAnalytics = async (req, res) => {
     try {
-        const [students, faculty, attendance, fees, results, admissions] = await Promise.all([
+        const [students, faculty, attendance, fees, results, admissions, placements] = await Promise.all([
             Student.find({ status: "active" }).lean(),
             Faculty.find({ status: "active" }).lean(),
             Attendance.find().lean(),
             Fee.find().lean(),
-            Result.find().lean(),
-            AdmissionApplication.find().lean()
+            Result.find(getPublishedResultFilter()).lean(),
+            AdmissionApplication.find().lean(),
+            PlacementOutcome.find().lean()
         ]);
 
         const present = attendance.filter((entry) => `${entry.status || ""}`.toLowerCase() === "present").length;
@@ -23,6 +26,12 @@ exports.getPrincipalAnalytics = async (req, res) => {
         const pendingFees = Math.max(0, totalFees - paidFees);
         const passCount = results.filter((entry) => `${entry.resultStatus || "Pass"}`.toLowerCase() === "pass").length;
         const failCount = results.length - passCount;
+        const placedCount = placements.filter((item) =>
+            ["Placed", "Offer Received"].includes(item.status)
+        ).length;
+        const interviewCount = placements.filter((item) =>
+            item.status === "Interview Scheduled"
+        ).length;
 
         const departmentPerformance = faculty.reduce((acc, member) => {
             const key = member.department || "General";
@@ -32,7 +41,9 @@ exports.getPrincipalAnalytics = async (req, res) => {
         }, {});
 
         Object.values(departmentPerformance).forEach((item) => {
-            item.studentCount = students.filter((student) => student.course === item.name).length;
+            item.studentCount = students.filter((student) =>
+                [student.department, student.course].includes(item.name)
+            ).length;
         });
 
         res.json({
@@ -52,8 +63,8 @@ exports.getPrincipalAnalytics = async (req, res) => {
                 admissions: admissions.length,
                 departmentPerformance: Object.values(departmentPerformance),
                 placementStats: [
-                    { name: "Placed", value: Math.max(1, Math.round(admissions.length * 0.35)) },
-                    { name: "In Progress", value: Math.max(1, admissions.length - Math.round(admissions.length * 0.35)) }
+                    { name: "Placed", value: placedCount },
+                    { name: "In Progress", value: interviewCount }
                 ]
             }
         });

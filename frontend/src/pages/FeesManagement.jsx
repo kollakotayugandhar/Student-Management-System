@@ -28,6 +28,16 @@ import { useCollegeBranding } from "../context/BrandingContext";
 const emptyAssignForm = {
     studentId: "",
     totalFees: "",
+    dueDate: "",
+    feeStructureId: ""
+};
+
+const emptyStructureForm = {
+    name: "",
+    department: "",
+    semester: "",
+    academicYear: "",
+    amount: "",
     dueDate: ""
 };
 
@@ -97,10 +107,12 @@ function FeesManagement() {
     const [user] = useState(getStoredUser);
     const [students, setStudents] = useState([]);
     const [feeRecords, setFeeRecords] = useState([]);
+    const [feeStructures, setFeeStructures] = useState([]);
     const [studentProfile, setStudentProfile] = useState(null);
     const [studentFee, setStudentFee] = useState(null);
     const [history, setHistory] = useState([]);
     const [assignForm, setAssignForm] = useState(emptyAssignForm);
+    const [structureForm, setStructureForm] = useState(emptyStructureForm);
     const [assignMessage, setAssignMessage] = useState("");
     const [payAmount, setPayAmount] = useState("");
     const [receipt, setReceipt] = useState(null);
@@ -160,58 +172,34 @@ function FeesManagement() {
     }, [feeRecords]);
 
     const loadAdminData = async () => {
-        const [studentResponse, feeResponse] = await Promise.all([
+        const [studentResponse, feeResponse, structureResponse] = await Promise.all([
             api.get("/students"),
-            api.get("/fees")
+            api.get("/fees"),
+            api.get("/fees/structures")
         ]);
 
         setStudents(studentResponse.data || []);
         setFeeRecords(feeResponse.data || []);
+        setFeeStructures(structureResponse.data || []);
     };
 
-    const findStudentForUser = async (currentUser) => {
-        const queries = [];
-
-        if (currentUser?.email) {
-            queries.push(`/students?email=${encodeURIComponent(currentUser.email)}`);
-        }
-
-        if (currentUser?.name) {
-            queries.push(`/students?name=${encodeURIComponent(currentUser.name)}`);
-        }
-
-        for (const query of queries) {
-            const response = await api.get(query);
-
-            if (response.data?.length) {
-                return response.data[0];
-            }
-        }
-
-        return null;
+    const loadStudentFee = async () => {
+        const response = await api.get("/fees/me");
+        const data = response.data || {};
+        setStudentProfile(data.student || null);
+        setStudentFee(data.fee || null);
+        setHistory(data.history || []);
+        setPayAmount(data.fee?.pendingAmount ? String(data.fee.pendingAmount) : "");
     };
 
-    const loadStudentFee = async (student) => {
-        if (!student?._id) {
+    const loadStudentData = async (currentUser) => {
+        if (currentUser?.role !== "student") {
+            setStudentProfile(null);
             setStudentFee(null);
             setHistory([]);
             return;
         }
-
-        const [feeResponse, historyResponse] = await Promise.all([
-            api.get(`/fees/student/${student._id}`),
-            api.get(`/fees/history/${student._id}`)
-        ]);
-
-        setStudentFee(feeResponse.data);
-        setHistory(historyResponse.data || []);
-        setPayAmount(feeResponse.data?.pendingAmount ? String(feeResponse.data.pendingAmount) : "");
-    };
-
-    const loadStudentData = async (currentUser) => {
-        const student = await findStudentForUser(currentUser);
-        setStudentProfile(student);
-        await loadStudentFee(student);
+        await loadStudentFee();
     };
 
     const loadData = async (currentUser) => {
@@ -244,8 +232,39 @@ function FeesManagement() {
         setAssignForm({
             studentId,
             totalFees: existingFee?.totalFees || "",
-            dueDate: toDateInput(existingFee?.dueDate)
+            dueDate: toDateInput(existingFee?.dueDate),
+            feeStructureId: existingFee?.feeStructure?._id || ""
         });
+    };
+
+    const handleFeeStructureSelect = (feeStructureId) => {
+        const structure = feeStructures.find((item) => item._id === feeStructureId);
+        setAssignForm((previous) => ({
+            ...previous,
+            feeStructureId,
+            totalFees: structure ? String(structure.amount) : previous.totalFees,
+            dueDate: structure ? toDateInput(structure.dueDate) : previous.dueDate
+        }));
+    };
+
+    const handleCreateFeeStructure = async (event) => {
+        event.preventDefault();
+        setAssignMessage("");
+        setSaving(true);
+        try {
+            await api.post("/fees/structures", {
+                ...structureForm,
+                semester: Number(structureForm.semester),
+                amount: Number(structureForm.amount)
+            });
+            setStructureForm(emptyStructureForm);
+            setAssignMessage("Fee structure created.");
+            await loadAdminData();
+        } catch (error) {
+            setAssignMessage(error.response?.data?.message || "Unable to create fee structure.");
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleAssignFees = async (event) => {
@@ -253,7 +272,7 @@ function FeesManagement() {
         setAssignMessage("");
 
         if (!assignForm.studentId || !assignForm.totalFees || !assignForm.dueDate) {
-            setAssignMessage("Select a student, total fees, and due date.");
+            setAssignMessage("Select a student and fee structure, or enter a total and due date.");
             return;
         }
 
@@ -263,7 +282,8 @@ function FeesManagement() {
             await api.post("/fees/assign", {
                 studentId: assignForm.studentId,
                 totalFees: Number(assignForm.totalFees),
-                dueDate: assignForm.dueDate
+                dueDate: assignForm.dueDate,
+                feeStructureId: assignForm.feeStructureId || undefined
             });
 
             setAssignForm(emptyAssignForm);
@@ -331,7 +351,7 @@ function FeesManagement() {
                         });
 
                         setReceipt(verifyResponse.data.receipt);
-                        await loadStudentFee(studentProfile);
+                        await loadStudentFee();
                     } catch (error) {
                         alert(error.response?.data?.message || "Payment verification failed.");
                     } finally {
@@ -400,6 +420,70 @@ function FeesManagement() {
                             <StatCard icon={<FaUserGraduate />} label="Paid Students" value={adminSummary.paidCount} tone="amber" />
                         </section>
 
+                        <form onSubmit={handleCreateFeeStructure} className="rounded-3xl border border-cyan-500/20 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/30">
+                            <h2 className="text-2xl font-semibold">Create Fee Structure</h2>
+                            <p className="mt-1 text-sm text-slate-400">Save a reusable class and academic-year fee template.</p>
+                            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                <input
+                                    value={structureForm.name}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, name: event.target.value }))}
+                                    placeholder="Structure name"
+                                    maxLength={120}
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                                <input
+                                    value={structureForm.department}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, department: event.target.value }))}
+                                    placeholder="Department / course"
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="8"
+                                    step="1"
+                                    value={structureForm.semester}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, semester: event.target.value }))}
+                                    placeholder="Semester"
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                                <input
+                                    value={structureForm.academicYear}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, academicYear: event.target.value }))}
+                                    placeholder="Academic year (e.g. 2026-27)"
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={structureForm.amount}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, amount: event.target.value }))}
+                                    placeholder="Total fee"
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                                <input
+                                    type="date"
+                                    value={structureForm.dueDate}
+                                    onChange={(event) => setStructureForm((previous) => ({ ...previous, dueDate: event.target.value }))}
+                                    className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    required
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={saving}
+                                className="mt-4 rounded-2xl bg-cyan-500 px-5 py-3 text-sm font-semibold text-slate-950 disabled:opacity-60"
+                            >
+                                {saving ? "Saving..." : "Save Fee Structure"}
+                            </button>
+                        </form>
+
                         <section className="grid gap-6 xl:grid-cols-[0.85fr_1.15fr]">
                             <form onSubmit={handleAssignFees} className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 shadow-2xl shadow-slate-950/30">
                                 <div className="flex items-center gap-3">
@@ -418,13 +502,28 @@ function FeesManagement() {
                                         placeholder="Search or choose a student"
                                     />
 
+                                    <select
+                                        value={assignForm.feeStructureId}
+                                        onChange={(event) => handleFeeStructureSelect(event.target.value)}
+                                        className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white"
+                                    >
+                                        <option value="">Manual fee assignment</option>
+                                        {feeStructures.map((structure) => (
+                                            <option key={structure._id} value={structure._id}>
+                                                {structure.name} · {structure.department} Sem {structure.semester} · {structure.academicYear}
+                                            </option>
+                                        ))}
+                                    </select>
+
                                     <input
                                         type="number"
                                         min="0"
+                                        step="0.01"
                                         value={assignForm.totalFees}
                                         onChange={(event) => setAssignForm((prev) => ({ ...prev, totalFees: event.target.value }))}
                                         placeholder="Total fees"
                                         className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white outline-none transition focus:border-cyan-400"
+                                        disabled={Boolean(assignForm.feeStructureId)}
                                     />
 
                                     <input
@@ -432,6 +531,7 @@ function FeesManagement() {
                                         value={assignForm.dueDate}
                                         onChange={(event) => setAssignForm((prev) => ({ ...prev, dueDate: event.target.value }))}
                                         className="w-full rounded-2xl border border-white/10 bg-slate-950/90 px-4 py-3 text-white outline-none transition focus:border-cyan-400"
+                                        disabled={Boolean(assignForm.feeStructureId)}
                                     />
 
                                     <button
