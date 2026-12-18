@@ -37,7 +37,8 @@ const uploadedPath = (file) => `/uploads/college/${file.filename}`;
 
 exports.getCollegeSettings = async (req, res) => {
     try {
-        const settings = await getOrCreateSettings();
+        const settings = await CollegeSettings.findOne({ settingsKey: SETTINGS_KEY })
+            || new CollegeSettings({ settingsKey: SETTINGS_KEY });
 
         res.json({
             success: true,

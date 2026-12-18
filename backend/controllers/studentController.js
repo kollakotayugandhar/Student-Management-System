@@ -31,7 +31,7 @@ const ensureStudentLoginAccount = async (studentPayload) => {
             { email: loginEmail },
             { rollNumber }
         ]
-    });
+    }).select("+password");
 
     if (!user) {
         user = await User.create({

@@ -34,6 +34,8 @@ const portalIcons = {
     "transport-manager": FaBus
 };
 
+const mainPortalKeys = new Set(["admin", "faculty", "student"]);
+
 function Login() {
     const navigate = useNavigate();
     const { portalKey } = useParams();
@@ -118,7 +120,7 @@ function Login() {
                         <p className="max-w-2xl text-lg text-slate-200">{branding.motto}</p>
 
                         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                            {loginPortals.filter((portal) => portal.showOnLogin !== false).map((portal) => {
+                            {loginPortals.filter((portal) => mainPortalKeys.has(portal.key)).map((portal) => {
                                 const Icon = portalIcons[portal.key] || FaUserShield;
                                 const active = selectedPortal?.key === portal.key;
 
@@ -157,7 +159,7 @@ function Login() {
                         <h2 className="mt-3 text-3xl font-bold text-white">{title}</h2>
                         <p className="mt-3 text-sm text-slate-400">
                             {selectedPortal
-                                ? `Only ${selectedPortal.label} accounts can enter through this portal.`
+                                ? "Your assigned role determines which features you can access and where you are redirected."
                                 : "Choose a portal for role-specific access, or use general login."}
                         </p>
 

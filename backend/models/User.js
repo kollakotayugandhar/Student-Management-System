@@ -1,6 +1,11 @@
 const mongoose = require("mongoose");
 const { USER_ROLES } = require("../utils/roles");
 
+const omitPassword = (_document, value) => {
+    delete value.password;
+    return value;
+};
+
 const userSchema = new mongoose.Schema({
 
     name: {
@@ -32,7 +37,8 @@ const userSchema = new mongoose.Schema({
 
     password: {
         type: String,
-        required: true
+        required: true,
+        select: false
     },
 
     role: {
@@ -78,6 +84,10 @@ const userSchema = new mongoose.Schema({
         default: null
     }
 
-}, { timestamps: true });
+}, {
+    timestamps: true,
+    toJSON: { transform: omitPassword },
+    toObject: { transform: omitPassword }
+});
 
 module.exports = mongoose.model("User", userSchema);

@@ -58,7 +58,7 @@ function Register() {
                 ? ` Roll Number: ${response.data.user.rollNumber}`
                 : "";
             alert(`Registration successful.${rollDetails}`);
-            navigate("/login");
+            navigate(payload.role === "student" ? "/login/student" : "/login");
         } catch (error) {
             const message = error.response?.data?.message || error.message || "Registration failed";
             alert(message);

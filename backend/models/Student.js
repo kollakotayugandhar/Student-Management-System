@@ -1,5 +1,10 @@
 const mongoose = require("mongoose");
 
+const omitPassword = (_document, value) => {
+    delete value.password;
+    return value;
+};
+
 const generateStudentId = () => `STU${new Date().getFullYear()}-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 const generateRollNumber = () => `ROLL-${new Date().getFullYear()}-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
@@ -110,7 +115,12 @@ const studentSchema = new mongoose.Schema({
         default:0
     }
 
-},{timestamps:true, strict:false});
+},{
+    timestamps:true,
+    strict:false,
+    toJSON: { transform: omitPassword },
+    toObject: { transform: omitPassword }
+});
 
 studentSchema.pre("validate", function() {
     if (!this.studentId || !String(this.studentId).trim()) {

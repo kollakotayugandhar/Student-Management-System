@@ -109,7 +109,7 @@ const LOGIN_PORTALS = [
         label: "Student",
         role: "student",
         allowedRoles: ["student"],
-        redirectPath: "/dashboard"
+        redirectPath: "/student-portal"
     },
     {
         key: "parent",

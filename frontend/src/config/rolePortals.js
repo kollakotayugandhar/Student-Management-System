@@ -51,8 +51,7 @@ export const loginPortals = [
         role: "student",
         label: "Student",
         eyebrow: "Student Portal",
-        dashboardPath: "/dashboard",
-        showOnLogin: false
+        dashboardPath: "/student-portal"
     },
     {
         key: "parent",

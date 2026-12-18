@@ -14,6 +14,7 @@ const {
 } = require("../utils/roles");
 
 const jwtSecret = process.env.JWT_SECRET;
+const MAIN_PORTAL_KEYS = new Set(["admin", "faculty", "student"]);
 
 const safeUser = (user) => ({
     _id: user._id,
@@ -68,12 +69,14 @@ const resolveRequestedPortal = (req) => {
 exports.getLoginPortals = (req, res) => {
     res.json({
         success: true,
-        data: LOGIN_PORTALS.map(({ key, label, role, redirectPath }) => ({
+        data: LOGIN_PORTALS
+            .filter(({ key }) => MAIN_PORTAL_KEYS.has(key))
+            .map(({ key, label, role, redirectPath }) => ({
             key,
             label,
             role,
             redirectPath
-        }))
+            }))
     });
 };
 
@@ -219,7 +222,7 @@ exports.login = async (req, res) => {
                 { email: normalizedIdentifier },
                 { rollNumber: identifier }
             ]
-        });
+        }).select("+password");
 
         if (!user) {
             return res.status(400).json({
@@ -320,7 +323,7 @@ exports.login = async (req, res) => {
 exports.changePassword = async (req, res) => {
     try {
         const { currentPassword, newPassword, confirmPassword } = req.body;
-        const user = await User.findById(req.user.id);
+        const user = await User.findById(req.user.id).select("+password");
 
         if (!user) {
             return res.status(404).json({ message: "User not found" });
